@@ -736,6 +736,7 @@ class Generator(Phase3Plants):
         c, a = self._new_holder(ctype="individual")
         self._names.add(self._variant(target["full_name"]))
         c["full_name"] = self._variant(target["full_name"])
+        c["date_of_birth"] = None  # this is the listed person: no other date of birth on file
         self.activity(c, a)
         self.label("sanctions_name_variant", None, None, "customers", "detect", [c["customer_id"]],
                    "Customer name is a one-letter variant of a sanctions list entry",

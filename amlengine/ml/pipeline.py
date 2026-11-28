@@ -41,6 +41,11 @@ def run_model(kind: str, *, data_dir: Path, run_dir: Path, profile_path: Path, s
         flags, _, best, meta = network.run(ds, cfg, truth.as_of, split)
         return _finish(kind, "Network analysis", cfg, ds, truth, run_dir, audit, split, flags, best, meta,
                        cfg.get("network.score.min_score"))
+    if kind == "names":
+        from . import names
+        flags, _, best, meta, thr = names.run(ds, cfg, truth, split)
+        return _finish("name_match", "Sanctions name matching", cfg, ds, truth, run_dir, audit, split, flags, best,
+                       meta, thr)
     if kind == "anomaly":
         from . import anomaly as mod
     else:

@@ -89,3 +89,22 @@ network:
     hub_many_feeders_5: 0.1
     same_household: 0.3        # multiplier when every account belongs to one known household
     min_score: 0.6
+
+# 3.4 Sanctions name matching: fuzzy matching of customer and wire-party names.
+# Missing a sanctioned person is critical, so the threshold is tuned for recall
+# first: the highest score that still catches target_recall of the known name
+# variants in the tuning windows, less a safety margin, never above
+# max_threshold. Name matching learns nothing from data, so it can be tuned on
+# every window except test.
+names:
+  target_recall: 0.95
+  tune_windows: [train, validation]
+  safety_margin: 0.05
+  max_threshold: 0.92
+  min_candidate: 0.70          # pairs below this similarity aren't scored in detail
+  adjust:                      # date of birth and country raise or lower a name score
+    same_dob: 0.05
+    different_dob: -0.25       # strong evidence it is someone else
+    same_year_other_day: -0.10
+    same_country: 0.02
+    different_country: -0.05   # weak evidence: listed people often live outside the listed country
