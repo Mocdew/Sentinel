@@ -1,0 +1,12 @@
+# Phase 3 (ML layer) settings, in one place: the time split, how results are
+# measured, and the targets the models must reach. Code reads these values;
+# change them here, not in code.
+#
+# Days are counted from the start of the history: day 1 is the as-of date minus
+# 90 days, day 90 is the day before the as-of date. Ranges are inclusive.
+# Splits are by time only, never random: models learn from the past and are
+# measured on the future.
+splits:
+  train: [1, 60]
+  validation: [61, 75]
+  test: [76, 90]

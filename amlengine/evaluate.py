@@ -17,12 +17,15 @@ def evaluate_run(run_dir: Path, labels_path: Path) -> dict:
     _, labels = read_table(labels_path)
     ran = {(s["policy_id"], s["check_id"]) for s in results["summaries"]}
 
-    expected, ml_only = set(), []
+    expected, ml_only, decoys = set(), [], []
     descriptions = {}
+    rule_false_positive_keys = set()
     for lb in labels:
         if not lb["policy_id"]:
-            ml_only.append(lb)
+            (decoys if lb["expected_outcome"] == "clear" else ml_only).append(lb)
             continue
+        if lb.get("ground_truth") == "legitimate":
+            rule_false_positive_keys.update((lb["policy_id"], lb["check_id"], rid) for rid in lb["record_ids"].split(";"))
         for rid in lb["record_ids"].split(";"):
             key = (lb["policy_id"], lb["check_id"], rid, lb["expected_outcome"])
             expected.add(key)
@@ -47,12 +50,20 @@ def evaluate_run(run_dir: Path, labels_path: Path) -> dict:
     flagged_records = defaultdict(set)
     for f in results["findings"]:
         flagged_records[f["entity"]].add(f["record_id"])
-    ml_rows = []
-    for lb in ml_only:
-        ids = lb["record_ids"].split(";")
-        hit = sorted(set(ids) & flagged_records[lb["entity"]])
-        ml_rows.append({"label_id": lb["label_id"], "typology": lb["typology"], "records": len(ids),
-                        "flagged_by_rules": hit, "description": lb["description"]})
+    def by_typology(group):
+        rows: dict[str, dict] = {}
+        for lb in group:
+            ids = lb["record_ids"].split(";")
+            row = rows.setdefault(lb["typology"], {"typology": lb["typology"], "cases": 0, "records": 0,
+                                                   "cases_flagged_by_rules": 0, "example": lb["description"]})
+            row["cases"] += 1
+            row["records"] += len(ids)
+            row["cases_flagged_by_rules"] += bool(set(ids) & flagged_records[lb["entity"]])
+        return [rows[k] for k in sorted(rows)]
+
+    ml_rows = by_typology(ml_only)
+    decoy_rows = by_typology(decoys)
+    rule_fp = sorted(k for k in caught if k[:3] in rule_false_positive_keys)
 
     return {
         "run_id": results["run_id"], "includes_drafts": results["includes_drafts"],
@@ -60,7 +71,8 @@ def evaluate_run(run_dir: Path, labels_path: Path) -> dict:
         "unexplained": unexplained, "not_run": not_run,
         "missed_descriptions": {"/".join(k[:3]): descriptions[k] for k in missed},
         "per_check": {f"{p}/{c}": v for (p, c), v in sorted(per_check.items())},
-        "ml_only": ml_rows,
+        "ml_only": ml_rows, "decoys": decoy_rows,
+        "rule_false_positives": len(rule_fp), "rule_red_flags": sum(1 for f in results["findings"] if f["finding_type"] == "red_flag"),
         "gate_passed": not missed and not unexpected and not unexplained and not not_run,
     }
 
@@ -88,8 +100,16 @@ def render_evaluation(ev: dict) -> str:
     if ev["unexpected"]:
         out += ["", "## Unexpected", ""] + [f"- {'/'.join(k[:3])} ({k[3]})" for k in ev["unexpected"][:50]]
     out += ["", "## Patterns left for phase 3 (ML)", "",
-            "No single rule is expected to catch these. Records a rule flagged anyway are listed.", "",
-            "| Label | Pattern | Records | Flagged by rules |", "| --- | --- | ---: | --- |"]
+            "No single rule is expected to catch these. A case counts as flagged if a rule flagged any of its records.", "",
+            "| Pattern | Cases | Records | Cases flagged by rules | Example |", "| --- | ---: | ---: | ---: | --- |"]
     for r in ev["ml_only"]:
-        out.append(f"| {r['label_id']} | {r['description']} | {r['records']} | {', '.join(r['flagged_by_rules']) or 'none'} |")
+        out.append(f"| {r['typology']} | {r['cases']} | {r['records']} | {r['cases_flagged_by_rules']} | {r['example']} |")
+    if ev["decoys"] or ev["rule_false_positives"]:
+        out += ["", "## Decoys (legitimate look-alikes)", "",
+                f"- Rule red flags on legitimate activity (planted, expected): **{ev['rule_false_positives']}** "
+                f"of {ev['rule_red_flags']} red flags",
+                "", "Decoys no rule should flag (any flag would also show above as unexpected):", "",
+                "| Decoy | Cases | Cases flagged by rules | Example |", "| --- | ---: | ---: | --- |"]
+        for r in ev["decoys"]:
+            out.append(f"| {r['typology']} | {r['cases']} | {r['cases_flagged_by_rules']} | {r['example']} |")
     return "\n".join(out) + "\n"

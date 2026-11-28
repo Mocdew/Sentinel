@@ -177,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", type=Path, default=DEFAULT_DATA)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--as-of", help="assessment date, YYYY-MM-DD (default: today)")
-    p.add_argument("--customers", type=int, default=600)
+    p.add_argument("--customers", type=int, default=1200)
     p.add_argument("--days", type=int, default=90)
     p.set_defaults(func=cmd_generate)
 

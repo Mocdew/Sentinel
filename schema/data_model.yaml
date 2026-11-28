@@ -32,6 +32,8 @@ entities:
       senior_approval_date: {type: date, required: false, description: Senior management approval of the relationship}
       last_kyc_review_date: {type: date, required: false}
       last_sanctions_screen_date: {type: date, required: false}
+      date_of_birth: {type: date, required: false, description: "Individuals only; used to tell a sanctioned person from a namesake"}
+      household_id: {type: string, required: false, description: "Customers the bank knows are one household (joint accounts, shared address)"}
 
   accounts:
     key: account_id
@@ -112,6 +114,7 @@ entities:
       aliases: {type: list, required: false}
       entity_type: {type: enum, values: [individual, entity], required: true}
       country: {type: string, required: false}
+      date_of_birth: {type: date, required: false, description: Individuals only}
       listed_date: {type: date, required: true}
 
   record_stores:

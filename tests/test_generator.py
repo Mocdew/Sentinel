@@ -69,7 +69,11 @@ def test_labels_point_at_real_policies_and_records(data, env):
     labels, problems = validate_labels(data, env[0], load_policies(DEFAULT_POLICIES))
     assert problems == []
     assert {r["policy_id"] for r in labels if r["policy_id"]} == {p.id for p in load_policies(DEFAULT_POLICIES)}
-    assert {r["typology"] for r in labels if not r["policy_id"]} == {"mule_ring", "circular_flow", "sanctions_name_variant"}
+    assert {r["typology"] for r in labels if r["expected_outcome"] == "detect"} == {
+        "mule_ring", "circular_flow", "sanctions_name_variant", "structuring_evasive", "pass_through_evasive"}
+    assert {r["typology"] for r in labels if r["ground_truth"] == "legitimate"} == {
+        "decoy_payroll", "decoy_family", "decoy_seasonal_cash", "decoy_namesake", "decoy_property_sale",
+        "decoy_group_collection"}
 
 
 def test_same_seed_gives_identical_files(tmp_path, env):
