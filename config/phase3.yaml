@@ -58,3 +58,34 @@ anomaly:
              cash_withdrawal_amount_30d, cross_border_amount_30d, in_counterparties_30d, out_counterparties_30d,
              high_risk_amount_share_30d, in_amount_7d_z, out_amount_7d_z, count_7d_z, customer_age_days,
              newest_account_age_days]
+
+# 3.3 Network analysis: transaction graph of accounts (nodes) and completed payments (edges).
+network:
+  cycles:
+    min_hops: 3                # a two-step loop (A -> B -> A) is how a loan and its repayment look: left out
+    max_hops: 6
+    max_days: 60               # the money must come back to its origin within this many days
+    hop_tolerance: 0.10        # each hop may lose up to 10% of the previous hop's amount (and gain up to 2%)
+    total_tolerance: 0.25      # and the money back may be at most 25% less than the money out
+    min_amount: 1000           # first hop at least this much
+  hubs:
+    window_days: 21            # feeder payments into the hub within this many days of each other
+    min_feeders: 3
+    new_account_days: 60       # a feeder counts if its account is this new at the time...
+    low_history_txns: 10       # ...or it had fewer earlier payments than this...
+    forward_hours: 72          # ...or it sent on most of what it had received in the hours before
+    forward_share: 0.8
+    payout_days: 14            # the hub then sends out...
+    min_out_share: 0.8         # ...at least this share of what the feeders paid in
+  clusters:
+    new_account_days: 60
+    min_size: 3                # new accounts that share a counterparty, linked into groups of at least this many
+  score:                       # transparent points; a structure is flagged at min_score or above
+    base: 0.6
+    cycle_back_95: 0.1         # money back is at least 95% of the money out
+    cycle_fast_30d: 0.1        # cycle completes within 30 days
+    big_10k: 0.1               # 10,000 or more moved
+    hub_cross_border: 0.15     # the hub's payout leaves the country
+    hub_many_feeders_5: 0.1
+    same_household: 0.3        # multiplier when every account belongs to one known household
+    min_score: 0.6

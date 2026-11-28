@@ -36,6 +36,11 @@ def run_model(kind: str, *, data_dir: Path, run_dir: Path, profile_path: Path, s
     ds = Dataset.load(data_dir, model_def)
     truth = load_truth(data_dir, cfg)
     models_dir = ROOT / cfg.get("models_dir")
+    if kind == "network":
+        from . import network
+        flags, _, best, meta = network.run(ds, cfg, truth.as_of, split)
+        return _finish(kind, "Network analysis", cfg, ds, truth, run_dir, audit, split, flags, best, meta,
+                       cfg.get("network.score.min_score"))
     if kind == "anomaly":
         from . import anomaly as mod
     else:
@@ -51,16 +56,19 @@ def run_model(kind: str, *, data_dir: Path, run_dir: Path, profile_path: Path, s
         model, flags, extra = mod.run(ds, profile, cfg, truth.as_of, model=model, split=split)
     for f in flags:
         f.model = meta["name"]
-    n_tx = transactions_in(ds, truth, split)
     scores = extra["scores"]
     lo, hi = cfg.window(split, truth.as_of)
     win = scores[(scores["date"] >= lo) & (scores["date"] <= hi)]
     best = win.groupby("customer_id")["score"].max().to_dict()
+    return _finish(kind, "Anomaly detection", cfg, ds, truth, run_dir, audit, split, flags, best, meta, model.threshold)
+
+
+def _finish(kind, title, cfg, ds, truth, run_dir, audit, split, flags, best, meta, threshold) -> str:
+    n_tx = transactions_in(ds, truth, split)
     ev = evaluate_flags(flags, truth, split, n_tx, best)
-    summary = {"model": meta["name"], "sha256": meta["sha256"], "threshold": model.threshold, "window": ev["window"],
+    summary = {"model": meta["name"], "sha256": meta["sha256"], "threshold": threshold, "window": ev["window"],
                "measure": ev["measure"]}
     paths = write_flags(run_dir, kind, flags, summary)
-    title = {"anomaly": "Anomaly detection"}[kind]
     text = render_eval(f"{title}: {meta['name']}", ev, _baseline(cfg, ds))
     (Path(run_dir) / f"{kind}_eval.md").write_text(text)
     (Path(run_dir) / f"{kind}_eval.json").write_text(json.dumps(ev, indent=2, default=str) + "\n")

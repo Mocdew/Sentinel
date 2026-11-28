@@ -267,7 +267,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("ml", help="train or run a phase 3 model; its flags go in a run's report")
     _common(p)
-    p.add_argument("model", choices=["anomaly"])
+    p.add_argument("model", choices=["anomaly", "network"])
     p.add_argument("--data", type=Path, default=DEFAULT_DATA)
     p.add_argument("--phase3", type=Path, default=DEFAULT_PHASE3)
     p.add_argument("--run", type=Path, help="run folder (default: the latest in reports/)")
