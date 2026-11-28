@@ -10,3 +10,30 @@ splits:
   train: [1, 60]
   validation: [61, 75]
   test: [76, 90]
+
+# Which labelled patterns count as "suspicious activity" when measuring recall.
+# ML-only patterns are those no single rule is expected to catch.
+suspicious_typologies: [structuring, structuring_evasive, pass_through, pass_through_evasive,
+                        mule_ring, circular_flow, sanctions_name_variant]
+ml_only_typologies: [structuring_evasive, pass_through_evasive, mule_ring, circular_flow, sanctions_name_variant]
+
+# How results are measured (the same rules for rules alone and for rules + ML).
+# - The unit is the customer: a suspicious customer is caught if any alert or
+#   flag lands on them on a day inside the window.
+# - An alert is one per customer, per source, per day: two failing deposits on
+#   the same day from the same rule count once.
+# - Alerts per 1,000 transactions use every transaction dated inside the window.
+measurement:
+  window: test
+  rules_alone:
+    rule_kinds: [detection]            # TM-01 and TM-02; control breaches are not alerts
+    include_scenario_alerts: true      # the bank's existing monitoring (alerts.csv)
+  baseline_file: reports/baseline.json
+
+# Gate 3: rules + ML must catch at least as much as rules alone with at least
+# 30% fewer alerts per 1,000 transactions, and catch most of the ML-only
+# patterns rules miss. These targets are assumptions still to be confirmed.
+gate:
+  min_recall_vs_baseline: 1.0          # candidate recall >= this x rules-alone recall
+  min_alert_reduction: 0.30            # candidate alerts per 1,000 <= (1 - this) x rules alone
+  min_ml_only_recall: 0.70             # share of ML-only suspicious customers rules missed that ML catches

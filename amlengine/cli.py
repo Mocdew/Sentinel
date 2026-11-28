@@ -7,6 +7,8 @@
   assess         run the policies over a dataset and write a report (phase 2)
   evaluate       check a run against the planted labels: the phase 2 gate
   audit-verify   confirm the audit log has not been altered
+  baseline       measure rules alone on the test window: what phase 3 must beat
+  benchmark-load read a copy of the IBM AML dataset (skips if the file is absent)
 """
 from __future__ import annotations
 
@@ -20,7 +22,7 @@ from pathlib import Path
 
 from .audit import AuditLog
 from .catalogue import build_catalogue
-from .config import DEFAULT_POLICIES, DEFAULT_PROFILE, DEFAULT_SCHEMA, ROOT, DataModel, Profile
+from .config import DEFAULT_PHASE3, DEFAULT_POLICIES, DEFAULT_PROFILE, DEFAULT_SCHEMA, ROOT, DataModel, Phase3Config, Profile
 from .dataset import validate_dataset, validate_labels
 from .evaluate import evaluate_run, render_evaluation
 from .generator import generate
@@ -152,6 +154,30 @@ def cmd_evaluate(args) -> int:
     return 0 if ev["gate_passed"] else 1
 
 
+def cmd_baseline(args) -> int:
+    from .baseline import compute_baseline, render_baseline, write_baseline
+    result = compute_baseline(data_dir=args.data, policies_dir=args.policies, profile_path=args.profile,
+                              schema_path=args.schema, phase3_path=args.phase3, split=args.window)
+    out = args.out or ROOT / Phase3Config.load(args.phase3).get("measurement.baseline_file")
+    write_baseline(result, out, args.audit)
+    print(render_baseline(result))
+    print(f"Wrote {out}")
+    return 0
+
+
+def cmd_benchmark_load(args) -> int:
+    from .benchmarks.ibm import load_ibm
+    data = load_ibm(args.path, limit=args.limit)
+    if data is None:
+        print(f"IBM dataset not found at {args.path}: skipped. Download it yourself (check its licence first) "
+              "and pass --path.")
+        return 0
+    accounts = {t["account_id"] for t in data.transactions}
+    print(f"Read {data.rows_read:,} IBM payments from {data.path}: {len(data.transactions):,} transactions "
+          f"on {len(accounts):,} accounts; {data.laundering_rows:,} payments labelled laundering.")
+    return 0
+
+
 def cmd_audit_verify(args) -> int:
     ok, n, why = AuditLog(args.audit).verify()
     print(("Audit log intact: " if ok else "AUDIT LOG ALTERED: ") + why)
@@ -202,6 +228,20 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--labels", type=Path, help="labels CSV (default: the run's dataset labels)")
     p.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)
     p.set_defaults(func=cmd_evaluate)
+
+    p = sub.add_parser("baseline", help="measure rules alone on the test window")
+    _common(p)
+    p.add_argument("--data", type=Path, default=DEFAULT_DATA)
+    p.add_argument("--phase3", type=Path, default=DEFAULT_PHASE3)
+    p.add_argument("--window", choices=["train", "validation", "test"], help="default: measurement.window in config")
+    p.add_argument("--out", type=Path, help="default: measurement.baseline_file in config")
+    p.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)
+    p.set_defaults(func=cmd_baseline)
+
+    p = sub.add_parser("benchmark-load", help="read the IBM AML dataset from a file you supply")
+    p.add_argument("--path", type=Path, help="path to an IBM *_Trans.csv file")
+    p.add_argument("--limit", type=int, help="read at most this many payments")
+    p.set_defaults(func=cmd_benchmark_load)
 
     p = sub.add_parser("audit-verify", help="confirm the audit log has not been altered")
     p.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)
