@@ -308,7 +308,7 @@ Applies to records where:
 Passes when:
 - `near_threshold_count_7d` is at most 2 *(profile: structuring.max_near_threshold_count)*
 
-On failure: *Customer {customer_id}: {near_threshold_count_7d} near-threshold cash deposits in 7 days*
+On failure: *Cash deposit {transaction_id} of {amount} brings customer {customer_id} to {near_threshold_count_7d} near-threshold deposits in 7 days*
 
 **Remediation:** Raise an alert for AML investigation; consider a suspicious transaction report.
 

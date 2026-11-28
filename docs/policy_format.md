@@ -80,6 +80,10 @@ Two exceptions and two combination rules make results exact:
 - In `any`, any passing branch makes the record **pass**; otherwise any branch
   with a missing field makes it **insufficient evidence**; otherwise it **fails**.
 - `not` cannot turn missing evidence into a pass: it stays insufficient evidence.
+- In a `scope`, an empty field means the record is **out of scope** (not
+  applicable). Example: a cash deposit has no counterparty country, so it is
+  not a "transaction with a high-risk country". Required fields can't be empty
+  (the dataset check enforces this), so this never hides missing data.
 
 ## Review and sign-off
 

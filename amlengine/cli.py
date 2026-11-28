@@ -4,22 +4,32 @@
   catalogue      write the policy review pack to docs/policy_catalogue.md
   generate       create a synthetic dataset with planted, labelled cases
   check-data     check a dataset and its labels against the data model and policies
+  assess         run the policies over a dataset and write a report (phase 2)
+  evaluate       check a run against the planted labels: the phase 2 gate
+  audit-verify   confirm the audit log has not been altered
 """
 from __future__ import annotations
 
 import argparse
+import getpass
+import json
 import sys
 from collections import Counter
 from datetime import date
 from pathlib import Path
 
+from .audit import AuditLog
 from .catalogue import build_catalogue
 from .config import DEFAULT_POLICIES, DEFAULT_PROFILE, DEFAULT_SCHEMA, ROOT, DataModel, Profile
 from .dataset import validate_dataset, validate_labels
+from .evaluate import evaluate_run, render_evaluation
 from .generator import generate
 from .policies import validate_policies
+from .runner import RunError, run_assessment
 
 DEFAULT_DATA = ROOT / "data" / "synthetic"
+DEFAULT_REPORTS = ROOT / "reports"
+DEFAULT_AUDIT = ROOT / "audit" / "audit_log.jsonl"
 
 
 def _common(p: argparse.ArgumentParser) -> None:
@@ -95,6 +105,59 @@ def cmd_check_data(args) -> int:
     return 0
 
 
+def cmd_assess(args) -> int:
+    try:
+        run, paths = run_assessment(data_dir=args.data, policies_dir=args.policies, profile_path=args.profile,
+                                    schema_path=args.schema, out_root=args.out, audit_path=args.audit,
+                                    as_of=date.fromisoformat(args.as_of) if args.as_of else None,
+                                    include_drafts=args.include_drafts)
+    except RunError as exc:
+        print(f"Not run: {exc}")
+        return 2
+    t = run["totals"]
+    if run["includes_drafts"]:
+        print("TEST RUN: includes draft policies that have not been signed off.")
+    print(f"Run {run['run_id']} (as of {run['as_of']}, {len(run['policies'])} policies)")
+    print(f"  {t['breaches']} control breaches, {t['red_flags']} red flags, "
+          f"{t['insufficient_evidence']} with insufficient evidence")
+    print(f"  control checks: {t['control_records_passed']:,} of {t['control_records_checked']:,} records pass")
+    for p in paths.values():
+        print(f"  wrote {p}")
+    return 0
+
+
+def _latest_run(root: Path) -> Path | None:
+    runs = sorted(p for p in Path(root).glob("run-*") if (p / "results.json").exists())
+    return runs[-1] if runs else None
+
+
+def cmd_evaluate(args) -> int:
+    run_dir = args.run or _latest_run(args.reports)
+    if run_dir is None:
+        print("No runs found. Run `amlengine assess` first.")
+        return 2
+    labels = args.labels
+    if labels is None:
+        data_path = Path(json.loads((run_dir / "results.json").read_text())["data"]["path"])
+        labels = data_path / "labels" / "planted_cases.csv"
+    ev = evaluate_run(run_dir, labels)
+    text = render_evaluation(ev)
+    (run_dir / "evaluation.md").write_text(text)
+    AuditLog(args.audit).record("gate_check", getpass.getuser(), {
+        "run_id": ev["run_id"], "gate_passed": ev["gate_passed"], "planted": ev["planted"],
+        "caught": ev["caught"], "missed": len(ev["missed"]), "unexpected": len(ev["unexpected"]),
+        "unexplained": len(ev["unexplained"])})
+    print(text)
+    print(f"Wrote {run_dir / 'evaluation.md'}")
+    return 0 if ev["gate_passed"] else 1
+
+
+def cmd_audit_verify(args) -> int:
+    ok, n, why = AuditLog(args.audit).verify()
+    print(("Audit log intact: " if ok else "AUDIT LOG ALTERED: ") + why)
+    return 0 if ok else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="amlengine", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -122,6 +185,27 @@ def main(argv: list[str] | None = None) -> int:
     _common(p)
     p.add_argument("--data", type=Path, default=DEFAULT_DATA)
     p.set_defaults(func=cmd_check_data)
+
+    p = sub.add_parser("assess", help="run the policies and write a report")
+    _common(p)
+    p.add_argument("--data", type=Path, default=DEFAULT_DATA)
+    p.add_argument("--out", type=Path, default=DEFAULT_REPORTS)
+    p.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)
+    p.add_argument("--as-of", help="assessment date, YYYY-MM-DD (default: the dataset's as-of date)")
+    p.add_argument("--include-drafts", action="store_true",
+                   help="also run policies that have not been signed off (test runs only)")
+    p.set_defaults(func=cmd_assess)
+
+    p = sub.add_parser("evaluate", help="check a run against the planted labels")
+    p.add_argument("--run", type=Path, help="run folder (default: the latest in reports/)")
+    p.add_argument("--reports", type=Path, default=DEFAULT_REPORTS)
+    p.add_argument("--labels", type=Path, help="labels CSV (default: the run's dataset labels)")
+    p.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)
+    p.set_defaults(func=cmd_evaluate)
+
+    p = sub.add_parser("audit-verify", help="confirm the audit log has not been altered")
+    p.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)
+    p.set_defaults(func=cmd_audit_verify)
 
     args = parser.parse_args(argv)
     return args.func(args)

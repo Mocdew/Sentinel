@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 .pytest_cache/
 data/synthetic/
+reports/
+audit/
+*.egg-info/

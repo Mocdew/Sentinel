@@ -4,12 +4,12 @@ Checks whether a bank's anti-money-laundering programme follows its own
 policies, using the FATF Recommendations as the baseline. Spec:
 [AML Policy Compliance Engine — Spec](https://claude.ai/artifact/QyQbjNsgm1NB1bbDxdZftT).
 
-## Status: phase 1 (foundations) built
+## Status: phase 2 (rules and reports) built
 
 | Phase | What | State |
 | --- | --- | --- |
 | 1 | Policies, country profile, data model, synthetic data with planted cases | **Built; awaiting policy review** |
-| 2 | Rule engine and reports | Next |
+| 2 | Rule engine, reports, audit trail | **Built; gate passed on draft policies** |
 | 3 | ML layer | Later |
 | 4 | Regulatory watcher | Later |
 | 5 | Dashboard and bank readiness | Later |
@@ -18,6 +18,11 @@ policies, using the FATF Recommendations as the baseline. Spec:
 
 - [x] Planted cases labelled: 46 labels covering all 12 policies plus 3 ML-only patterns; tests confirm every label matches the data exactly
 - [ ] Policies reviewed: 0 of 12 signed off (see `docs/policy_catalogue.md`)
+
+**Phase 2 gate:** every planted breach caught, every finding explained.
+
+- [x] 45 of 45 planted breaches and data gaps caught, 0 missed, 0 unexpected findings, 0 findings without a reason (also checked on 3 more random datasets in the tests)
+- [ ] Repeat on signed-off policies once phase 1 review is done
 
 ## What's here
 
@@ -28,7 +33,9 @@ policies, using the FATF Recommendations as the baseline. Spec:
 | `schema/data_model.yaml` | The data the engine checks: 7 tables, their fields, links, and derived features |
 | `docs/policy_format.md` | How a policy file works, for reviewers |
 | `docs/policy_catalogue.md` | Generated review pack: every policy in plain English with sign-off lines |
-| `amlengine/` | Python package: policy checker, catalogue, data generator, dataset checker |
+| `amlengine/` | Python package: policy checker, catalogue, data generator, rule engine, reports, audit log |
+| `reports/<run>/` | Output of each assessment run: `report.md`, `findings.csv`, `results.json`, `evaluation.md` (not kept in version control) |
+| `audit/audit_log.jsonl` | Tamper-evident log of every run and gate check (not kept in version control) |
 | `tests/` | Tests, including independent checks that the labels match the data |
 | `data/synthetic/` | Generated dataset (not kept in version control; regenerate any time) |
 
@@ -45,6 +52,9 @@ uv venv -p 3.12 .venv && uv pip install -p .venv/bin/python -e ".[dev]"
 .venv/bin/amlengine catalogue         # regenerate docs/policy_catalogue.md
 .venv/bin/amlengine generate --as-of 2026-11-28   # build data/synthetic/
 .venv/bin/amlengine check-data        # check the dataset and labels
+.venv/bin/amlengine assess --include-drafts   # run all policies (drafts included: a test run)
+.venv/bin/amlengine evaluate          # phase 2 gate: compare the latest run with the planted labels
+.venv/bin/amlengine audit-verify      # confirm the audit log hasn't been altered
 .venv/bin/python -m pytest -q         # run the tests
 ```
 
@@ -60,6 +70,16 @@ fresh customers and listed in `labels/planted_cases.csv`:
 
 IDs are shuffled so planted records can't be spotted by their number. Every
 name, account number and sanctions entry is invented.
+
+## How a run works
+
+1. Load the dataset and check it against the data model.
+2. Compute derived features (24-hour totals, structuring counts, pass-through ratios, days to decision or report).
+3. Run each check of each selected policy over its table. Each record gets **pass**, **fail**, **insufficient evidence** or **not applicable**.
+4. Write the report. Failures of `control` policies are **breaches**; failures of `detection` policies are **red flags** for investigation. Every finding carries the policy's message, the plain-English reasons, the fix and the evidence values.
+5. Add an entry to the audit log with the hashes of every input file (data, policies, profile) and output file.
+
+By default only signed-off (`active`) policies run. `--include-drafts` runs drafts too and stamps the report as a test.
 
 ## Signing off a policy
 
