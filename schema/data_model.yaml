@@ -142,13 +142,14 @@ derived_features:
   accounts:
     inflow_30d:
       type: number
-      definition: Total incoming amount in the 30 days ending on the assessment date.
+      definition: Total completed incoming amount in the 30 days before the assessment date.
     max_pass_through_ratio_48h:
       type: number
       definition: >-
-        For each incoming payment of at least pass_through.min_single_inflow in the last
-        30 days, the total sent out of the account within pass_through.window_hours after
-        it, divided by its amount; the maximum over those inflows (0 if there are none).
+        For each completed incoming payment of at least pass_through.min_single_inflow in
+        the last 30 days, the total of completed outgoing payments within
+        pass_through.window_hours after it, divided by its amount; the maximum over those
+        inflows (0 if there are none). Blocked and pending payments don't count.
   alerts:
     days_to_decision:
       type: integer

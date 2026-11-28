@@ -1,0 +1,47 @@
+label_id,typology,policy_id,check_id,entity,expected_outcome,record_ids,related_ids,description
+L001,account_before_id_verification,CDD-01,verified-before-activation,accounts,fail,A000635,A000635;C00220,Account opened days before the customer's identity was verified
+L002,account_before_id_verification,CDD-01,verified-before-activation,accounts,fail,A000120,A000120;C00104,Account opened days before the customer's identity was verified
+L003,account_before_id_verification,CDD-01,verified-before-activation,accounts,fail,A000507,A000507;C00306,Account active but the customer's identity was never verified
+L004,missing_risk_rating,CDD-02,risk-rating-assigned,customers,fail,C00273,C00273,Active customer with no risk rating
+L005,missing_risk_rating,CDD-04,kyc-review-current,customers,insufficient_evidence,C00273,C00273,KYC refresh cycle can't be judged without a risk rating
+L006,missing_risk_rating,CDD-02,risk-rating-assigned,customers,fail,C00583,C00583,Active customer with no risk rating
+L007,missing_risk_rating,CDD-04,kyc-review-current,customers,insufficient_evidence,C00583,C00583,KYC refresh cycle can't be judged without a risk rating
+L008,missing_risk_rating,CDD-02,risk-rating-assigned,customers,fail,C00093,C00093,Active customer with no risk rating
+L009,missing_risk_rating,CDD-04,kyc-review-current,customers,insufficient_evidence,C00093,C00093,KYC refresh cycle can't be judged without a risk rating
+L010,linked_occasional_over_threshold,CDD-03,occasional-over-threshold-verified,transactions,fail,T0033903,T0033736;T0033903;C00406,"Walk-in customer sent two linked transfers totalling over the threshold the same day, unverified"
+L011,linked_occasional_over_threshold,CDD-03,occasional-over-threshold-verified,transactions,fail,T0025931,T0025746;T0025931;C00262,"Walk-in customer sent two linked transfers totalling over the threshold the same day, unverified"
+L012,kyc_refresh_overdue,CDD-04,kyc-review-current,customers,fail,C00388,C00388,High-risk customer's KYC review is past its 12-month cycle
+L013,kyc_refresh_overdue,CDD-04,kyc-review-current,customers,fail,C00545,C00545,High-risk customer's KYC review is past its 12-month cycle
+L014,kyc_refresh_overdue,CDD-04,kyc-review-current,customers,fail,C00570,C00570,Medium-risk customer's KYC review is past its 24-month cycle
+L015,kyc_refresh_overdue,CDD-04,kyc-review-current,customers,fail,C00532,C00532,Medium-risk customer's KYC review is past its 24-month cycle
+L016,kyc_refresh_overdue,CDD-04,kyc-review-current,customers,fail,C00457,C00457,Low-risk customer's KYC review is past its 36-month cycle
+L017,pep_controls_missing,PEP-01,pep-approved-and-edd,customers,fail,C00384,C00384,Politically exposed person without senior management approval
+L018,pep_controls_missing,PEP-01,pep-approved-and-edd,customers,fail,C00591,C00591,Politically exposed person without enhanced due diligence
+L019,high_risk_country_no_edd,HRC-01,high-risk-country-customers,customers,fail,C00195,C00195,Customer based in a FATF high-risk jurisdiction without enhanced due diligence
+L020,high_risk_country_txn_no_edd,HRC-01,high-risk-country-transactions,transactions,fail,T0020410,T0020410;C00644,Wire to a high-risk jurisdiction by a customer with no enhanced due diligence
+L021,high_risk_country_txn_before_edd,HRC-01,high-risk-country-transactions,transactions,fail,T0025419,T0025419;C00567,Wire to a high-risk jurisdiction sent before enhanced due diligence was completed
+L022,customer_not_rescreened,SAN-01,customers-rescreened,customers,fail,C00249,C00249,Active customer not re-screened within the re-screening period
+L023,customer_not_rescreened,SAN-01,customers-rescreened,customers,fail,C00569,C00569,Active customer not re-screened within the re-screening period
+L024,customer_not_rescreened,SAN-01,customers-rescreened,customers,fail,C00580,C00580,Active customer not re-screened within the re-screening period
+L025,customer_not_rescreened,SAN-01,customers-rescreened,customers,fail,C00259,C00259,Active customer not re-screened within the re-screening period
+L026,wire_not_screened,SAN-01,wires-screened,transactions,fail,T0008883,T0008883,Wire processed without sanctions screening
+L027,wire_not_screened,SAN-01,wires-screened,transactions,fail,T0019932,T0019932,Wire processed without sanctions screening
+L028,potential_match_released,SAN-01,wires-screened,transactions,fail,T0027075,T0027075;S024,Wire released while a potential sanctions match was still unresolved
+L029,incomplete_wire_information,WIR-01,full-wire-information,transactions,fail,T0033359,T0033359,Cross-border wire over the threshold missing originator address or id
+L030,incomplete_wire_information,WIR-01,full-wire-information,transactions,fail,T0026377,T0026377,Cross-border wire over the threshold missing originator address or id
+L031,incomplete_wire_information,WIR-01,full-wire-information,transactions,fail,T0005904,T0005904,Cross-border wire over the threshold missing beneficiary account
+L032,incomplete_wire_information,WIR-01,full-wire-information,transactions,fail,T0006843,T0006843,Cross-border wire over the threshold missing originator name
+L033,structuring,TM-01,near-threshold-deposits,transactions,fail,T0022842;T0023895,T0021399;T0021865;T0022842;T0023895;C00353,Four cash deposits just under the reporting threshold within six days
+L034,structuring,TM-01,near-threshold-deposits,transactions,fail,T0037437;T0038466,T0035806;T0036373;T0037437;T0038466;C00166,Four cash deposits just under the reporting threshold within six days
+L035,pass_through,TM-02,inflows-not-passed-through,accounts,fail,A000338,A000338;T0040375;T0040595,Large incoming wire sent straight back out abroad within 48 hours
+L036,pass_through,TM-02,inflows-not-passed-through,accounts,fail,A000333,A000333;T0032811;T0033408,Large incoming wire sent straight back out abroad within 48 hours
+L037,mule_ring,,,accounts,detect,A000036;A000686;A000331;A000339;A000377;A000557,A000036;A000686;A000331;A000339;A000377;A000557,"Five new accounts each forward one payment to a hub account, which wires the total abroad four days later"
+L038,circular_flow,,,accounts,detect,A000626;A000004;A000142,A000626;A000004;A000142,"Money moves in a circle between three businesses, three days apart"
+L039,sanctions_name_variant,,,customers,detect,C00347,C00347;S001,Customer name is a one-letter variant of a sanctions list entry
+L040,alert_decided_late,STR-01,alerts-decided-on-time,alerts,fail,AL00018,AL00018,Alert decided well after the review deadline
+L041,alert_decided_late,STR-01,alerts-decided-on-time,alerts,fail,AL00007,AL00007,Alert decided well after the review deadline
+L042,alert_backlog,STR-01,alerts-decided-on-time,alerts,fail,AL00037,AL00037,Alert still undecided long after the review deadline
+L043,suspicious_not_escalated,STR-01,suspicious-alerts-escalated,alerts,fail,AL00051,AL00051,Alert judged suspicious but never escalated to a case
+L044,report_filed_late,STR-01,reports-filed-on-time,cases,fail,CS0002,CS0002;AL00010,Suspicious transaction report filed after the deadline
+L045,report_not_filed,STR-01,reports-filed-on-time,cases,fail,CS0003,CS0003;AL00025,Suspicious case past the reporting deadline with no report filed
+L046,short_record_retention,REC-01,retention-period,record_stores,fail,RS06,RS06,Card transactions archive deletes records after 3 years

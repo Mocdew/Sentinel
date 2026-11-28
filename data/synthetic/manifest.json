@@ -1,0 +1,35 @@
+{
+  "generator": "amlengine synthetic v1",
+  "seed": 42,
+  "as_of": "2026-11-28",
+  "history_days": 90,
+  "profile": "fatf-baseline",
+  "home_country": "XX",
+  "currency": "USD",
+  "row_counts": {
+    "customers": 646,
+    "accounts": 755,
+    "transactions": 44762,
+    "alerts": 76,
+    "cases": 11,
+    "sanctions_entries": 30,
+    "record_stores": 6
+  },
+  "labels": 46,
+  "labels_by_policy": {
+    "CDD-01": 3,
+    "CDD-02": 3,
+    "CDD-03": 2,
+    "CDD-04": 8,
+    "HRC-01": 3,
+    "ML-only": 3,
+    "PEP-01": 2,
+    "REC-01": 1,
+    "SAN-01": 7,
+    "STR-01": 6,
+    "TM-01": 2,
+    "TM-02": 2,
+    "WIR-01": 4
+  },
+  "note": "All names, accounts and sanctions entries are fictitious."
+}

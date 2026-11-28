@@ -1,0 +1,31 @@
+entry_id,list_name,full_name,aliases,entity_type,country,listed_date
+S001,SYNTHETIC-UN,Kovstan Drarax,Drarax Kovstan,individual,CN,2025-04-06
+S002,SYNTHETIC-UN,Raxstan Ulrax,,individual,FR,2020-03-16
+S003,SYNTHETIC-UN,Nervek Draol,Draol Nervek,individual,KP,2020-01-29
+S004,SYNTHETIC-UN,Dradez Kaltem,,individual,IR,2022-02-14
+S005,SYNTHETIC-UN,Ethsha Yarvos,,individual,GB,2025-01-14
+S006,SYNTHETIC-UN,Temner Torvos,Torvos Temner,individual,KE,2025-09-06
+S007,SYNTHETIC-UN,Olbax Stangul,,individual,BR,2026-05-05
+S008,SYNTHETIC-UN,Raxsha Dezstan,,individual,US,2025-12-11
+S009,SYNTHETIC-UN,Dezrin Kovfen,,individual,TR,2020-05-09
+S010,SYNTHETIC-UN,Kaltem Olvek,,individual,ZA,2025-12-07
+S011,SYNTHETIC-UN,Ethstan Baxvos,Baxvos Ethstan,individual,TR,2025-01-01
+S012,SYNTHETIC-UN,Gulgul Kalul,Kalul Gulgul,individual,FR,2019-12-30
+S013,SYNTHETIC-UN,Kovzor Dezrax,Dezrax Kovzor,individual,MX,2022-07-28
+S014,SYNTHETIC-UN,Voskov Temdez,Temdez Voskov,individual,KE,2026-03-14
+S015,SYNTHETIC-UN,Ethvek Torbax,Torbax Ethvek,individual,IN,2020-06-19
+S016,SYNTHETIC-UN,Temtor Kalkov,Kalkov Temtor,individual,MX,2025-03-23
+S017,SYNTHETIC-UN,Vosmir Ethrax,,individual,BR,2020-04-09
+S018,SYNTHETIC-UN,Neryar Baxgul,Baxgul Neryar,individual,SG,2021-02-10
+S019,SYNTHETIC-UN,Quool Vekstan,Vekstan Quool,individual,NG,2019-03-13
+S020,SYNTHETIC-UN,Nerfen Olbax,Olbax Nerfen,individual,MX,2020-11-22
+S021,SYNTHETIC-UN,Vosdez Draul,,individual,IR,2023-11-02
+S022,SYNTHETIC-UN,Kovtor Stanrin,Stanrin Kovtor,individual,MX,2026-10-16
+S023,SYNTHETIC-UN,Raxraxvos Shipping,,entity,KP,2025-08-20
+S024,SYNTHETIC-UN,Kovrinkov Shipping,,entity,SG,2022-08-20
+S025,SYNTHETIC-UN,Zordezlim Holdings,,entity,KE,2021-05-07
+S026,SYNTHETIC-UN,Drastangul Minerals,,entity,CN,2026-03-06
+S027,SYNTHETIC-UN,Ethyarol Holdings,,entity,PH,2026-01-19
+S028,SYNTHETIC-UN,Dezmirmir Group,,entity,IR,2024-12-22
+S029,SYNTHETIC-UN,Voslimfen Group,,entity,IN,2020-10-12
+S030,SYNTHETIC-UN,Raxtemkal Minerals,,entity,US,2019-04-18
