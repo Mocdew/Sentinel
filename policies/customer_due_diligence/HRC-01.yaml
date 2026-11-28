@@ -1,0 +1,31 @@
+id: HRC-01
+title: Enhanced checks for business linked to FATF high-risk countries
+kind: control
+fatf: [R.19]
+category: customer_due_diligence
+severity: high
+owner: Financial Crime Compliance
+status: draft
+version: 1
+description: >-
+  Enhanced due diligence applies to customers based in, and transactions with,
+  jurisdictions FATF has called on countries to act against. The list lives in
+  the country profile and is kept current by the regulatory watcher.
+checks:
+  - id: high-risk-country-customers
+    applies_to: customers
+    description: Customers based in a high-risk jurisdiction have completed enhanced due diligence.
+    scope: {field: country, op: in, value: $profile.high_risk_jurisdictions}
+    rule: {field: edd_completed_date, op: exists}
+    fail_message: "Customer {customer_id} based in {country} has no enhanced due diligence"
+  - id: high-risk-country-transactions
+    applies_to: transactions
+    description: Transactions with a high-risk jurisdiction only happen after the customer's enhanced due diligence.
+    scope: {field: counterparty_country, op: in, value: $profile.high_risk_jurisdictions}
+    rule:
+      all:
+        - {field: customer.edd_completed_date, op: exists}
+        - {field: customer.edd_completed_date, op: on_or_before, value: {field: timestamp}}
+    fail_message: "Transaction {transaction_id} with {counterparty_country}; customer EDD {customer.edd_completed_date}"
+remediation: Complete enhanced due diligence and review the customer's activity with the jurisdiction.
+review: {reviewed_by: null, reviewed_on: null, notes: null}

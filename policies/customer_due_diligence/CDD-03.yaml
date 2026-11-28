@@ -1,0 +1,28 @@
+id: CDD-03
+title: Large one-off transactions trigger due diligence
+kind: control
+fatf: [R.10]
+category: customer_due_diligence
+severity: high
+owner: Branch Operations
+status: draft
+version: 1
+description: >-
+  Walk-in (occasional) customers must go through due diligence when a single
+  transaction, or several that appear linked, reaches the FATF threshold.
+  Linked transactions are approximated as the customer's total in 24 hours.
+checks:
+  - id: occasional-over-threshold-verified
+    applies_to: transactions
+    description: Occasional customers at or over the threshold were verified no later than the transaction.
+    scope:
+      all:
+        - {field: customer.relationship_type, op: eq, value: occasional}
+        - {field: customer_total_24h, op: gte, value: $profile.cdd_occasional_threshold}
+    rule:
+      all:
+        - {field: customer.id_verified_date, op: exists}
+        - {field: customer.id_verified_date, op: on_or_before, value: {field: timestamp}}
+    fail_message: "Occasional customer {customer_id} transacted {customer_total_24h} in 24h without verified identity"
+remediation: Complete due diligence on the customer and review the transactions.
+review: {reviewed_by: null, reviewed_on: null, notes: null}

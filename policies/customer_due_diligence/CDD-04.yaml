@@ -1,0 +1,34 @@
+id: CDD-04
+title: KYC refreshed on schedule by risk level
+kind: control
+fatf: [R.10]
+category: customer_due_diligence
+severity: medium
+owner: KYC Operations
+status: draft
+version: 1
+description: >-
+  Ongoing due diligence: customer information is reviewed on a cycle that
+  shortens as risk rises. Cycle lengths come from the country profile.
+checks:
+  - id: kyc-review-current
+    applies_to: customers
+    description: Active account holders had a KYC review within the cycle for their risk level.
+    scope:
+      all:
+        - {field: relationship_type, op: eq, value: account_holder}
+        - {field: status, op: eq, value: active}
+    rule:
+      any:
+        - all:
+            - {field: risk_rating, op: eq, value: high}
+            - {field: last_kyc_review_date, op: within_months, value: $profile.kyc_refresh_months.high}
+        - all:
+            - {field: risk_rating, op: eq, value: medium}
+            - {field: last_kyc_review_date, op: within_months, value: $profile.kyc_refresh_months.medium}
+        - all:
+            - {field: risk_rating, op: eq, value: low}
+            - {field: last_kyc_review_date, op: within_months, value: $profile.kyc_refresh_months.low}
+    fail_message: "Customer {customer_id} ({risk_rating} risk) last reviewed {last_kyc_review_date}"
+remediation: Schedule a KYC refresh and restrict new products until it is done.
+review: {reviewed_by: null, reviewed_on: null, notes: null}

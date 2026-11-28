@@ -1,0 +1,112 @@
+# Country profile: FATF baseline
+#
+# Policies never hard-code numbers. They reference settings here as
+# $profile.<setting>[.<key>]. To move to a specific country, copy this file,
+# change the values marked set_by: country / bank, and point the engine at it.
+#
+# set_by:
+#   FATF    - the value comes from the FATF Recommendations / Interpretive Notes
+#   country - FATF leaves it to national law; the value here is a placeholder
+#   bank    - an internal risk-appetite choice; the value here is illustrative
+
+profile_id: fatf-baseline
+name: FATF baseline
+currency: USD   # FATF expresses thresholds in USD/EUR
+verify_before_production: true
+
+settings:
+  cdd_occasional_threshold:
+    value: 15000
+    unit: USD
+    set_by: FATF
+    reference: "R.10 - occasional transactions above USD/EUR 15,000 (single or linked)"
+
+  wire_full_info_threshold:
+    value: 1000
+    unit: USD
+    set_by: FATF
+    reference: "R.16 / INR.16 - cross-border wires of USD/EUR 1,000 or more carry full originator and beneficiary information"
+
+  record_retention_years:
+    value: 5
+    unit: years
+    set_by: FATF
+    reference: "R.11 - records kept for at least five years"
+
+  high_risk_jurisdictions:
+    value: [KP, IR, MM]
+    unit: ISO 3166-1 alpha-2
+    set_by: FATF
+    reference: "R.19 - High-Risk Jurisdictions subject to a Call for Action"
+    last_verified: null
+    note: >-
+      Taken from memory, not from the FATF site. Verify against the current
+      FATF publication before use. The phase 4 watcher keeps this list current.
+
+  increased_monitoring_jurisdictions:
+    value: []
+    unit: ISO 3166-1 alpha-2
+    set_by: FATF
+    reference: "R.19 - Jurisdictions under Increased Monitoring"
+    last_verified: null
+    note: Left empty on purpose; this list changes after every FATF plenary. Populated by the phase 4 watcher.
+
+  sanctions_lists:
+    value: [SYNTHETIC-UN]
+    set_by: FATF
+    reference: "R.6, R.7 - targeted financial sanctions (UN Security Council lists)"
+    note: Phase 1 uses a fictitious synthetic list. Production uses the UN Security Council Consolidated List.
+
+  customer_rescreen_days:
+    value: 7
+    unit: days
+    set_by: bank
+    reference: "R.6 - screening without delay; re-screen the customer base after list updates"
+
+  str_reporting_deadline_days:
+    value: 30
+    unit: days
+    set_by: country
+    reference: "R.20 - report suspicious transactions promptly"
+    note: FATF sets no number of days. 30 is a placeholder; use the national deadline.
+
+  alert_review_sla_days:
+    value: 30
+    unit: days
+    set_by: bank
+    reference: "R.18 - internal controls; alerts must be decided within an agreed time"
+
+  kyc_refresh_months:
+    value: {high: 12, medium: 24, low: 36}
+    unit: months
+    set_by: bank
+    reference: "R.10 - ongoing due diligence, more frequent for higher risk"
+    note: Illustrative risk-based refresh cycle.
+
+  structuring:
+    value:
+      reference_threshold: 10000   # the amount customers try to stay under
+      band_low_pct: 0.8            # deposits from 80% up to (not including) the threshold are "near threshold"
+      window_days: 7
+      max_near_threshold_count: 2  # more than this many in the window is a red flag
+    unit: USD / days / count
+    set_by: country
+    reference: "R.20 red-flag indicator - splitting cash to avoid reporting"
+    note: The reference threshold is usually the national cash-reporting threshold. 10,000 is a placeholder.
+
+  pass_through:
+    value:
+      window_hours: 48
+      min_inflow_30d: 5000
+      min_single_inflow: 1000      # only inflows this large are tested, so small top-ups don't trigger it
+      max_out_ratio: 0.9           # sending out 90%+ of an inflow within the window is a red flag
+    unit: hours / USD / ratio
+    set_by: bank
+    reference: "R.20 red-flag indicator - funds moved straight through an account"
+
+  cash_reporting_threshold:
+    value: null
+    enabled: false
+    unit: USD
+    set_by: country
+    reference: "Not a FATF requirement - optional national add-on (e.g. currency transaction reports)"

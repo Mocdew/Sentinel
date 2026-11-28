@@ -1,0 +1,25 @@
+id: PEP-01
+title: Politically exposed persons get senior approval and enhanced checks
+kind: control
+fatf: [R.12]
+category: customer_due_diligence
+severity: high
+owner: Financial Crime Compliance
+status: draft
+version: 1
+description: >-
+  For politically exposed persons, senior management must approve the
+  relationship and enhanced due diligence (including source of wealth and
+  funds) must be completed.
+checks:
+  - id: pep-approved-and-edd
+    applies_to: customers
+    description: PEP customers have senior approval and completed enhanced due diligence.
+    scope: {field: is_pep, op: eq, value: true}
+    rule:
+      all:
+        - {field: senior_approval_date, op: exists}
+        - {field: edd_completed_date, op: exists}
+    fail_message: "PEP customer {customer_id}: senior approval {senior_approval_date}, EDD {edd_completed_date}"
+remediation: Obtain senior management approval and complete enhanced due diligence, or exit the relationship.
+review: {reviewed_by: null, reviewed_on: null, notes: null}

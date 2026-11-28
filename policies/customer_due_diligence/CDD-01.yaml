@@ -1,0 +1,24 @@
+id: CDD-01
+title: Customer identity verified before the account goes active
+kind: control
+fatf: [R.10]
+category: customer_due_diligence
+severity: critical
+owner: KYC Operations
+status: draft
+version: 1
+description: >-
+  A customer's identity must be verified before their account becomes active.
+  FATF allows verification to finish shortly after the relationship starts in
+  limited cases; this policy takes the stricter line most banks adopt.
+checks:
+  - id: verified-before-activation
+    applies_to: accounts
+    description: The account holder's identity was verified on or before the account opened.
+    rule:
+      all:
+        - {field: customer.id_verified_date, op: exists}
+        - {field: customer.id_verified_date, op: on_or_before, value: {field: opened_date}}
+    fail_message: "Account {account_id} opened {opened_date}; identity verified {customer.id_verified_date}"
+remediation: Restrict the account until identity is verified and find out how it was activated.
+review: {reviewed_by: null, reviewed_on: null, notes: null}

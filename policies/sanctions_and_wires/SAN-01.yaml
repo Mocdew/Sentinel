@@ -1,0 +1,33 @@
+id: SAN-01
+title: Customers and wires screened against sanctions lists
+kind: control
+fatf: [R.6, R.7]
+category: sanctions
+severity: critical
+owner: Financial Crime Compliance
+status: draft
+version: 1
+description: >-
+  Targeted financial sanctions must be applied without delay. The customer base
+  is re-screened regularly, every wire is screened, and no payment with an
+  unresolved or confirmed match is released.
+checks:
+  - id: customers-rescreened
+    applies_to: customers
+    description: Active customers were screened within the re-screening period.
+    scope: {field: status, op: eq, value: active}
+    rule: {field: last_sanctions_screen_date, op: within_days, value: $profile.customer_rescreen_days}
+    fail_message: "Customer {customer_id} last screened {last_sanctions_screen_date}"
+  - id: wires-screened
+    applies_to: transactions
+    description: Every wire was screened; potential matches were cleared and true matches blocked.
+    scope: {field: type, op: in, value: [wire_in, wire_out]}
+    rule:
+      any:
+        - {field: screening_status, op: in, value: [clear, false_positive_cleared]}
+        - all:
+            - {field: screening_status, op: eq, value: true_match_blocked}
+            - {field: status, op: eq, value: blocked}
+    fail_message: "Wire {transaction_id} screening status {screening_status}, payment {status}"
+remediation: Hold affected payments, complete screening, and investigate the control gap.
+review: {reviewed_by: null, reviewed_on: null, notes: null}

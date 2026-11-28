@@ -1,0 +1,159 @@
+# Data model: the evidence the engine checks.
+#
+# Each entity is one table (one CSV file in the synthetic dataset).
+# types: string | integer | number | boolean | date | datetime | enum | list
+# required: true means the column must have a value in every row.
+# A required: false field may be empty; when a policy needs it, an empty value
+# is reported as "insufficient evidence", never as a pass.
+#
+# relations let a policy read a related record, e.g. customer.risk_rating from
+# an account row (many-to-one lookups by key).
+#
+# derived_features are computed by the engine from the raw tables (phase 2).
+# They are defined here so policies can reference them and be validated now.
+
+entities:
+  customers:
+    key: customer_id
+    description: People and businesses the bank serves, including walk-in (occasional) customers.
+    fields:
+      customer_id: {type: string, required: true}
+      full_name: {type: string, required: true}
+      customer_type: {type: enum, values: [individual, business], required: true}
+      relationship_type: {type: enum, values: [account_holder, occasional], required: true, description: "occasional = walk-in customer with no account (FATF R.10 occasional transactions)"}
+      country: {type: string, required: true, description: ISO 3166-1 alpha-2 country of residence or incorporation}
+      onboarded_date: {type: date, required: true}
+      status: {type: enum, values: [active, exited], required: true}
+      id_verified_date: {type: date, required: false, description: Date identity was verified (CDD)}
+      risk_rating: {type: enum, values: [low, medium, high], required: false}
+      risk_rated_date: {type: date, required: false}
+      is_pep: {type: boolean, required: true, description: Politically exposed person (FATF R.12)}
+      edd_completed_date: {type: date, required: false, description: Date enhanced due diligence was completed}
+      senior_approval_date: {type: date, required: false, description: Senior management approval of the relationship}
+      last_kyc_review_date: {type: date, required: false}
+      last_sanctions_screen_date: {type: date, required: false}
+
+  accounts:
+    key: account_id
+    description: Accounts held by account-holder customers.
+    fields:
+      account_id: {type: string, required: true}
+      customer_id: {type: string, required: true}
+      product: {type: enum, values: [current, savings, business_current], required: true}
+      opened_date: {type: date, required: true, description: Date the account became active}
+      status: {type: enum, values: [active, dormant, closed], required: true}
+      closed_date: {type: date, required: false}
+    relations:
+      customer: {entity: customers, via: customer_id}
+
+  transactions:
+    key: transaction_id
+    description: Every movement of money. Wire fields are filled for wire_in / wire_out only.
+    fields:
+      transaction_id: {type: string, required: true}
+      timestamp: {type: datetime, required: true}
+      customer_id: {type: string, required: true}
+      account_id: {type: string, required: false, description: Empty for occasional customers}
+      type: {type: enum, values: [card_payment, transfer_in, transfer_out, cash_deposit, cash_withdrawal, wire_in, wire_out], required: true}
+      direction: {type: enum, values: [in, out], required: true}
+      amount: {type: number, required: true}
+      currency: {type: string, required: true}
+      channel: {type: enum, values: [branch, online, card, atm, swift], required: true}
+      counterparty_name: {type: string, required: false}
+      counterparty_account: {type: string, required: false}
+      counterparty_country: {type: string, required: false}
+      cross_border: {type: boolean, required: true}
+      originator_name: {type: string, required: false}
+      originator_account: {type: string, required: false}
+      originator_address_or_id: {type: string, required: false, description: Address, national ID, customer ID or date and place of birth (INR.16)}
+      beneficiary_name: {type: string, required: false}
+      beneficiary_account: {type: string, required: false}
+      screening_status: {type: enum, values: [not_applicable, not_screened, clear, potential_match_pending, false_positive_cleared, true_match_blocked], required: true}
+      status: {type: enum, values: [completed, blocked, pending], required: true}
+    relations:
+      customer: {entity: customers, via: customer_id}
+      account: {entity: accounts, via: account_id}
+
+  alerts:
+    key: alert_id
+    description: Alerts raised by the bank's existing monitoring, and the analyst's decision on each.
+    fields:
+      alert_id: {type: string, required: true}
+      created_date: {type: date, required: true}
+      customer_id: {type: string, required: true}
+      scenario: {type: string, required: true}
+      transaction_ids: {type: list, required: false, description: Semicolon-separated transaction IDs}
+      decision: {type: enum, values: [pending, not_suspicious, suspicious], required: true}
+      decision_date: {type: date, required: false}
+      case_id: {type: string, required: false, description: Investigation case the alert was escalated to}
+    relations:
+      customer: {entity: customers, via: customer_id}
+      case: {entity: cases, via: case_id}
+
+  cases:
+    key: case_id
+    description: Investigations opened from suspicious alerts, and the suspicious transaction report (STR) filed.
+    fields:
+      case_id: {type: string, required: true}
+      customer_id: {type: string, required: true}
+      escalated_date: {type: date, required: true}
+      report_filed_date: {type: date, required: false}
+      report_reference: {type: string, required: false}
+    relations:
+      customer: {entity: customers, via: customer_id}
+
+  sanctions_entries:
+    key: entry_id
+    description: Sanctions list entries. Phase 1 uses a fictitious list; every name is invented.
+    fields:
+      entry_id: {type: string, required: true}
+      list_name: {type: string, required: true}
+      full_name: {type: string, required: true}
+      aliases: {type: list, required: false}
+      entity_type: {type: enum, values: [individual, entity], required: true}
+      country: {type: string, required: false}
+      listed_date: {type: date, required: true}
+
+  record_stores:
+    key: store_id
+    description: Systems that hold AML records, and how long each keeps them.
+    fields:
+      store_id: {type: string, required: true}
+      system_name: {type: string, required: true}
+      record_types: {type: list, required: true}
+      retention_years: {type: number, required: true}
+      deletion_mode: {type: enum, values: [automatic, manual], required: true}
+
+derived_features:
+  transactions:
+    near_threshold:
+      type: boolean
+      definition: >-
+        Cash deposit with amount from structuring.band_low_pct x structuring.reference_threshold
+        up to (not including) structuring.reference_threshold.
+    near_threshold_count_7d:
+      type: integer
+      definition: >-
+        Number of near-threshold cash deposits by the same customer in the
+        structuring.window_days days ending at this transaction (inclusive).
+    customer_total_24h:
+      type: number
+      definition: Sum of amounts by the same customer in the 24 hours ending at this transaction (inclusive). Captures linked transactions.
+  accounts:
+    inflow_30d:
+      type: number
+      definition: Total incoming amount in the 30 days ending on the assessment date.
+    max_pass_through_ratio_48h:
+      type: number
+      definition: >-
+        For each incoming payment of at least pass_through.min_single_inflow in the last
+        30 days, the total sent out of the account within pass_through.window_hours after
+        it, divided by its amount; the maximum over those inflows (0 if there are none).
+  alerts:
+    days_to_decision:
+      type: integer
+      definition: decision_date minus created_date; while pending, assessment date minus created_date.
+  cases:
+    days_to_report:
+      type: integer
+      definition: report_filed_date minus escalated_date; while not filed, assessment date minus escalated_date.

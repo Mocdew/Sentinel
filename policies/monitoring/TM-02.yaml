@@ -1,0 +1,25 @@
+id: TM-02
+title: "Pass-through: money moved straight out after it arrives"
+kind: detection
+fatf: [R.20]
+category: transaction_monitoring
+severity: high
+owner: Financial Crime Compliance
+status: draft
+version: 1
+description: >-
+  Red flag: an account that sends out nearly everything it receives within a
+  day or two may be a pass-through or mule account. A failure here is an alert
+  for review, not proof of wrongdoing.
+checks:
+  - id: inflows-not-passed-through
+    applies_to: accounts
+    description: Open accounts with meaningful inflows do not send most of an inflow straight back out.
+    scope:
+      all:
+        - {field: status, op: ne, value: closed}
+        - {field: inflow_30d, op: gte, value: $profile.pass_through.min_inflow_30d}
+    rule: {field: max_pass_through_ratio_48h, op: lt, value: $profile.pass_through.max_out_ratio}
+    fail_message: "Account {account_id} sent out {max_pass_through_ratio_48h} of an inflow within 48 hours"
+remediation: Raise an alert for AML investigation; review the account's counterparties.
+review: {reviewed_by: null, reviewed_on: null, notes: null}

@@ -1,0 +1,32 @@
+id: STR-01
+title: Suspicious activity escalated and reported promptly
+kind: control
+fatf: [R.20, R.18]
+category: reporting
+severity: critical
+owner: Financial Crime Compliance
+status: draft
+version: 1
+description: >-
+  Alerts are decided within the agreed time, suspicious alerts become
+  investigation cases, and suspicious transaction reports are filed within the
+  deadline in the country profile.
+checks:
+  - id: alerts-decided-on-time
+    applies_to: alerts
+    description: Every alert is decided within the review deadline.
+    rule: {field: days_to_decision, op: lte, value: $profile.alert_review_sla_days}
+    fail_message: "Alert {alert_id} took {days_to_decision} days to decide"
+  - id: suspicious-alerts-escalated
+    applies_to: alerts
+    description: Alerts judged suspicious are escalated to a case.
+    scope: {field: decision, op: eq, value: suspicious}
+    rule: {field: case_id, op: exists}
+    fail_message: "Suspicious alert {alert_id} has no investigation case"
+  - id: reports-filed-on-time
+    applies_to: cases
+    description: Suspicious transaction reports are filed within the deadline after escalation.
+    rule: {field: days_to_report, op: lte, value: $profile.str_reporting_deadline_days}
+    fail_message: "Case {case_id}: {days_to_report} days since escalation, report filed {report_filed_date}"
+remediation: Clear the backlog, file overdue reports, and review staffing against alert volumes.
+review: {reviewed_by: null, reviewed_on: null, notes: null}

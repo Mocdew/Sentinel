@@ -1,0 +1,31 @@
+id: WIR-01
+title: Cross-border wires carry full sender and recipient details
+kind: control
+fatf: [R.16]
+category: payment_transparency
+severity: high
+owner: Payments Operations
+status: draft
+version: 1
+description: >-
+  Cross-border wires at or above the FATF threshold must carry the originator's
+  name, account and address (or ID), and the beneficiary's name and account.
+checks:
+  - id: full-wire-information
+    applies_to: transactions
+    description: Qualifying wires have all required originator and beneficiary fields.
+    scope:
+      all:
+        - {field: type, op: in, value: [wire_in, wire_out]}
+        - {field: cross_border, op: eq, value: true}
+        - {field: amount, op: gte, value: $profile.wire_full_info_threshold}
+    rule:
+      all:
+        - {field: originator_name, op: exists}
+        - {field: originator_account, op: exists}
+        - {field: originator_address_or_id, op: exists}
+        - {field: beneficiary_name, op: exists}
+        - {field: beneficiary_account, op: exists}
+    fail_message: "Wire {transaction_id} for {amount} is missing required sender or recipient details"
+remediation: Request the missing information from the counterparty bank; hold or reject if it is not provided.
+review: {reviewed_by: null, reviewed_on: null, notes: null}

@@ -1,0 +1,24 @@
+id: CDD-02
+title: Every active customer has a risk rating
+kind: control
+fatf: [R.1, R.10]
+category: customer_due_diligence
+severity: high
+owner: KYC Operations
+status: draft
+version: 1
+description: >-
+  A risk-based approach needs every customer to carry a risk rating. The rating
+  drives how often KYC is refreshed and whether enhanced checks apply.
+checks:
+  - id: risk-rating-assigned
+    applies_to: customers
+    description: Active customers have a risk rating and the date it was set.
+    scope: {field: status, op: eq, value: active}
+    rule:
+      all:
+        - {field: risk_rating, op: exists}
+        - {field: risk_rated_date, op: exists}
+    fail_message: "Customer {customer_id} has no risk rating"
+remediation: Run the customer risk assessment and record the rating.
+review: {reviewed_by: null, reviewed_on: null, notes: null}

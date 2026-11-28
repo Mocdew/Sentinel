@@ -1,0 +1,21 @@
+id: REC-01
+title: AML records kept for at least five years
+kind: control
+fatf: [R.11]
+category: record_keeping
+severity: medium
+owner: Data Governance
+status: draft
+version: 1
+description: >-
+  Transaction records and customer due diligence records must be kept for at
+  least the period in the country profile after the transaction or the end of
+  the relationship.
+checks:
+  - id: retention-period
+    applies_to: record_stores
+    description: Every system holding AML records keeps them at least the required number of years.
+    rule: {field: retention_years, op: gte, value: $profile.record_retention_years}
+    fail_message: "{system_name} keeps records for {retention_years} years"
+remediation: Extend the retention setting and confirm no records have already been deleted early.
+review: {reviewed_by: null, reviewed_on: null, notes: null}
