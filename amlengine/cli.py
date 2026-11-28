@@ -9,6 +9,7 @@
   audit-verify   confirm the audit log has not been altered
   baseline       measure rules alone on the test window: what phase 3 must beat
   benchmark-load read a copy of the IBM AML dataset (skips if the file is absent)
+  ml             train or run a phase 3 model and add its flags to a run's report
 """
 from __future__ import annotations
 
@@ -178,6 +179,27 @@ def cmd_benchmark_load(args) -> int:
     return 0
 
 
+def _run_dir(args) -> Path | None:
+    return args.run or _latest_run(args.reports)
+
+
+def cmd_ml(args) -> int:
+    from .ml import pipeline
+    run_dir = _run_dir(args)
+    if run_dir is None:
+        print("No runs found. Run `amlengine assess` first: ML flags are added to a run's report.")
+        return 2
+    try:
+        text = pipeline.run_model(args.model, data_dir=args.data, run_dir=run_dir, profile_path=args.profile,
+                                  schema_path=args.schema, phase3_path=args.phase3, audit=args.audit,
+                                  retrain=args.retrain, split=args.window)
+    except pipeline.ModelError as exc:
+        print(f"Not run: {exc}")
+        return 2
+    print(text)
+    return 0
+
+
 def cmd_audit_verify(args) -> int:
     ok, n, why = AuditLog(args.audit).verify()
     print(("Audit log intact: " if ok else "AUDIT LOG ALTERED: ") + why)
@@ -242,6 +264,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--path", type=Path, help="path to an IBM *_Trans.csv file")
     p.add_argument("--limit", type=int, help="read at most this many payments")
     p.set_defaults(func=cmd_benchmark_load)
+
+    p = sub.add_parser("ml", help="train or run a phase 3 model; its flags go in a run's report")
+    _common(p)
+    p.add_argument("model", choices=["anomaly"])
+    p.add_argument("--data", type=Path, default=DEFAULT_DATA)
+    p.add_argument("--phase3", type=Path, default=DEFAULT_PHASE3)
+    p.add_argument("--run", type=Path, help="run folder (default: the latest in reports/)")
+    p.add_argument("--reports", type=Path, default=DEFAULT_REPORTS)
+    p.add_argument("--window", choices=["validation", "test"], default="test")
+    p.add_argument("--retrain", action="store_true", help="train a new version even if one exists")
+    p.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)
+    p.set_defaults(func=cmd_ml)
 
     p = sub.add_parser("audit-verify", help="confirm the audit log has not been altered")
     p.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)

@@ -37,3 +37,24 @@ gate:
   min_recall_vs_baseline: 1.0          # candidate recall >= this x rules-alone recall
   min_alert_reduction: 0.30            # candidate alerts per 1,000 <= (1 - this) x rules alone
   min_ml_only_recall: 0.70             # share of ML-only suspicious customers rules missed that ML catches
+
+# Where trained models are saved (git-ignored; each model's hash goes in the audit log).
+models_dir: models
+
+# 3.2 Anomaly detection: Isolation Forest on customer behaviour features.
+anomaly:
+  seed: 42
+  n_estimators: 200
+  max_samples: 256
+  segments: [individual, business]   # one model each: people and businesses behave differently
+  alert_budget_per_1000_txns: 2.0    # flags allowed per 1,000 transactions; threshold set on validation
+  dedupe_days: 7                     # flag a customer at most once in any 7 days
+  reasons: 3                         # features named in each flag's explanation
+  # A compact feature set: Isolation Forest isolates a point only when its trees
+  # split on the features that are unusual, and with every window of every
+  # feature (44) most paths never reach them. One window per behaviour, plus the
+  # z-scores and ages, keeps each tree's splits on things that matter.
+  features: [in_amount_30d, out_amount_30d, in_count_30d, out_count_30d, cash_deposit_amount_30d,
+             cash_withdrawal_amount_30d, cross_border_amount_30d, in_counterparties_30d, out_counterparties_30d,
+             high_risk_amount_share_30d, in_amount_7d_z, out_amount_7d_z, count_7d_z, customer_age_days,
+             newest_account_age_days]

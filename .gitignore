@@ -6,3 +6,4 @@ data/synthetic/
 reports/
 audit/
 *.egg-info/
+models/
