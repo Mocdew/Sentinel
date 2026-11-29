@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- TEST FIXTURE. Invented for testing the watcher; not the current FATF list. Every name below is invented. -->
+<rss version="2.0"><channel>
+  <title>Publications (test feed)</title>
+  <link>https://www.example.org/publications</link>
+  <description>Test feed for the watcher</description>
+  <item>
+    <title>Annual report 2025</title>
+    <link>https://www.example.org/publications/pub-001</link>
+    <guid>pub-001</guid>
+    <pubDate>Mon, 06 Jul 2026 09:00:00 GMT</pubDate>
+    <description>The annual report describes the work of the past year.</description>
+  </item>
+  <item>
+    <title>Guidance on beneficial ownership</title>
+    <link>https://www.example.org/publications/pub-002</link>
+    <guid>pub-002</guid>
+    <pubDate>Fri, 20 Mar 2026 09:00:00 GMT</pubDate>
+    <description>Countries should ensure that beneficial ownership information is adequate, accurate and up to date.</description>
+  </item>
+</channel></rss>
