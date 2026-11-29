@@ -153,3 +153,44 @@ def act_on_item(engine, s: Settings, user: User, connector, run_id: str, item_id
     elif action != "escalate":
         msg += " Kept in the dashboard log; the ranking model learns from alert decisions only."
     return msg
+
+
+# ================================================================== officer
+def _watch_cfg(s: Settings):
+    from ..watcher.sources import WatcherConfig
+    return WatcherConfig.load(s.watcher_path, state_dir=s.watch_state, drafts_dir=s.extra.get("drafts_dir"))
+
+
+def proposals(s: Settings, user: User, *, include_decided: bool = False) -> list[dict]:
+    require(s, user, "proposals.view")
+    from ..watcher.proposals import ProposalStore
+    rows = [p.data for p in ProposalStore(_watch_cfg(s).state_dir).all()]
+    return rows if include_decided else [p for p in rows if p["status"] == "pending"]
+
+
+def proposal(s: Settings, user: User, pid: str) -> dict:
+    require(s, user, "proposals.view")
+    from ..watcher.proposals import ProposalStore
+    try:
+        return ProposalStore(_watch_cfg(s).state_dir).get(pid).data
+    except KeyError as e:
+        raise ActionError(e.args[0]) from e
+
+
+def decide_proposal(engine, s: Settings, user: User, pid: str, approve: bool, note: str) -> str:
+    """Approve or reject as the signed-in officer, through the watcher's own checks and versioning."""
+    require(s, user, "proposals.decide")
+    from ..watcher.apply import DecisionError, decide
+    from ..watcher.proposals import ProposalStore
+    cfg = _watch_cfg(s)
+    try:
+        prop = ProposalStore(cfg.state_dir).get(pid)
+        _, message = decide(cfg, prop, approve=approve, by=user.name, note=note, profile_path=s.profile_path,
+                            policies_dir=s.policies_dir, schema_path=s.schema_path, audit_path=s.audit_path)
+    except KeyError as e:
+        raise ActionError(e.args[0]) from e
+    except DecisionError as e:
+        raise ActionError(str(e)) from e
+    log_action(engine, s, user, "proposal_approved" if approve else "proposal_rejected", pid, "", note,
+               {"summary": prop.data["summary"]})
+    return message

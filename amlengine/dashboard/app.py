@@ -47,7 +47,7 @@ def _say(fn, *a, **kw):
 def _table(rows, cols=None):
     if rows:
         df = pd.DataFrame(rows)
-        st.dataframe(df[cols] if cols else df, hide_index=True, use_container_width=True)
+        st.dataframe(df[cols] if cols else df, hide_index=True, width="stretch")
     else:
         st.caption("Nothing to show.")
 
@@ -121,7 +121,55 @@ def page_analyst(s, eng, con, user):
                     st.success(msg)
 
 
-PAGES = {"queue.view": ("Alert queue", page_analyst)}
+# ------------------------------------------------------------------ officer
+def _val(v):
+    import json
+    return v if isinstance(v, str) else json.dumps(v, ensure_ascii=False, default=str)
+
+
+def page_officer(s, eng, con, user):
+    st.header("Proposed changes")
+    st.caption("Drafted by the regulatory watcher. Nothing is live until you approve it; approval makes a new version.")
+    show_all = st.toggle("Show decided proposals", value=False, key="p_all")
+    rows = _say(sv.proposals, s, user, include_decided=show_all) or []
+    _table([{"ID": p["id"], "Status": p["status"], "Summary": p["summary"], "Source": p["source"]["title"],
+             "Policies": ", ".join(p["affected_policies"])} for p in rows])
+    if not rows:
+        return
+    pid = st.selectbox("Open a proposal", [p["id"] for p in rows], key="p_pick")
+    p = _say(sv.proposal, s, user, pid)
+    if not p:
+        return
+    st.subheader(f"{p['id']}: {p['summary']}")
+    c1, c2 = st.columns(2)
+    c1.markdown("**Old value**")
+    c1.code(_val(p["old_value"]))
+    c2.markdown("**New value**")
+    c2.code(_val(p["new_value"]))
+    st.markdown("**Source text**")
+    st.info(p["change"]["evidence"])
+    st.markdown(f"Source: [{p['source']['title']}]({p['source']['url']}), fetched {p['source']['fetched_at']}, "
+                f"saved copy `{p['source']['snapshot_sha256'][:16]}...`")
+    t = p["target"]
+    st.markdown(f"Would change: **{t['type'].replace('_', ' ')}** `{t['name'] or 'new draft policy'}` "
+                f"({t['op']}{' ' + t['item'] if t.get('item') else ''}). "
+                f"Affected policies: {', '.join(p['affected_policies']) or 'none'}.")
+    if p["status"] != "pending":
+        d = p["decision"]
+        st.markdown(f"Decision: **{p['status']}** by {d['by']} on {d['on']}: {d['note']}")
+        return
+    if sv.can(s, user, "proposals.decide"):
+        note = st.text_area("Reason for your decision (kept on record)", key="p_note")
+        b1, b2 = st.columns(2)
+        for col, ok, label in ((b1, True, "Approve"), (b2, False, "Reject")):
+            if col.button(label, key=f"pb_{'approve' if ok else 'reject'}"):
+                msg = _say(sv.decide_proposal, eng, s, user, pid, ok, note)
+                if msg:
+                    st.success(msg)
+
+
+PAGES = {"queue.view": ("Alert queue", page_analyst),
+         "proposals.view": ("Proposed changes", page_officer)}
 
 
 def main():
