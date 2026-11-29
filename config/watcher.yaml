@@ -1,0 +1,89 @@
+# Phase 4: the regulatory watcher.
+#
+# The watcher checks official sources, spots what changed, and drafts a proposal
+# for a compliance officer to approve or reject. It never changes a live policy,
+# setting or list by itself: only `amlengine watch approve` does, and only with a
+# named approver and a note.
+
+state_dir: watch            # snapshots, proposals, run reports, reference lists (git-ignored)
+drafts_dir: policies/drafts # approved "new policy" drafts land here; the engine skips this folder
+
+fetch:
+  # Responsible fetching: official sources only, robots.txt respected, one
+  # request per host every `min_interval_seconds`, published downloads preferred.
+  user_agent: "amlengine-watcher/0.1 (regulatory change monitoring)"
+  min_interval_seconds: 5
+  timeout_seconds: 60
+  max_bytes: 100000000
+  respect_robots: true
+
+sources:
+  # `url` is used only by `watch run --live`. Offline runs read <dir>/<id>.<format>.
+  # The FATF page addresses are to confirm on the first live run: FATF moves
+  # pages after each plenary, and a layout change raises an alert, never a silent miss.
+  - id: fatf_call_for_action
+    title: FATF high-risk jurisdictions subject to a call for action
+    url: https://www.fatf-gafi.org/en/countries/black-and-grey-lists.html
+    format: html
+    parser: country_list
+    section: "call for action"          # headings that open the section this list lives in
+    min_items: 1                        # fewer than this is treated as an extraction failure
+    feeds: {setting: high_risk_jurisdictions}
+    policies: [HRC-01]
+    fatf: [R.19]
+
+  - id: fatf_increased_monitoring
+    title: FATF jurisdictions under increased monitoring
+    url: https://www.fatf-gafi.org/en/countries/black-and-grey-lists.html
+    format: html
+    parser: country_list
+    section: "increased monitoring"
+    min_items: 1
+    feeds: {setting: increased_monitoring_jurisdictions}
+    policies: [HRC-01]
+    fatf: [R.19]
+
+  - id: un_consolidated
+    title: UN Security Council Consolidated Sanctions List
+    url: https://scsanctions.un.org/resources/xml/en/consolidated.xml
+    format: xml
+    parser: un_xml
+    min_items: 1
+    feeds: {list: UN-CONSOLIDATED}
+    policies: [SAN-01]
+    fatf: [R.6, R.7]
+
+  - id: fatf_publications
+    title: FATF publications
+    url: https://www.fatf-gafi.org/en/publications.html
+    format: rss                         # RSS/Atom feed or an HTML listing; both are read
+    parser: publications
+    min_items: 1
+    feeds: {publications: true}
+    fatf: []
+
+# How an obligation sentence ("... within 14 days", "... at least 5 years") is
+# matched to a profile setting. A sentence matches a setting when it contains at
+# least one word from every group in `words` and its number has the setting's unit.
+# Only sentences with an obligation word count.
+obligations:
+  obligation_words: [must, shall, should, required, require, requires, "are to", "is to", obliged]
+  settings:
+    str_reporting_deadline_days:
+      words: [[suspicious, "suspicious transaction"], [report, reports, reporting, file, filed]]
+      unit: days
+    record_retention_years:
+      words: [[record, records], [kept, keep, retain, retained, retention, maintain, maintained]]
+      unit: years
+    wire_full_info_threshold:
+      words: [[wire, wires, "wire transfer", transfers], [originator, beneficiary, information]]
+      unit: USD
+    cdd_occasional_threshold:
+      words: [[occasional]]
+      unit: USD
+    customer_rescreen_days:
+      words: [[screen, screened, screening, "re-screen", rescreen], [customer, customers]]
+      unit: days
+    alert_review_sla_days:
+      words: [[alert, alerts], [decided, reviewed, review, closed]]
+      unit: days

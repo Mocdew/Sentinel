@@ -10,6 +10,8 @@ dev = ["pytest>=8"]
 # Phase 3 models. Kept optional so the rule engine installs light.
 # macOS: lightgbm needs OpenMP (`brew install libomp`) if its wheel can't find it.
 ml = ["scikit-learn>=1.5", "lightgbm>=4.3", "networkx>=3.3", "shap>=0.46", "rapidfuzz>=3.9", "joblib>=1.4"]
+# Phase 4 watcher: live fetching and HTML reading. Offline runs and tests need neither network nor login.
+watcher = ["requests>=2.31", "beautifulsoup4>=4.12"]
 
 [project.scripts]
 amlengine = "amlengine.cli:main"
