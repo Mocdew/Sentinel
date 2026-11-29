@@ -8,3 +8,4 @@ audit/
 *.egg-info/
 /models/
 /watch/
+/dashboard/

@@ -1,0 +1,34 @@
+# Phase 5: the dashboard.
+#
+# The database is a read model built from the run folders (`amlengine dashboard load`)
+# plus what people do on the dashboard. SQLite for the demo; for PostgreSQL set
+#   database_url: postgresql+psycopg://user@host/sentinel
+# (and install a PostgreSQL driver). Nothing else changes.
+
+database_url: sqlite:///dashboard/sentinel.db
+users_file: dashboard/users.yaml      # who may sign in, with which role (git-ignored; see `amlengine dashboard users`)
+reports_dir: reports
+data_dir: data/synthetic
+evidence_connector: file_export       # where customer records come from; a bank would add its own connector
+export_dir: dashboard/exports         # evidence packs for auditors
+session_minutes: 30                   # signed out after this long without activity
+
+# What each role may see and do. Every action is checked here, in the service layer,
+# not only by hiding buttons.
+roles:
+  analyst:
+    title: Compliance analyst
+    can: [queue.view, queue.decide, customer.view]
+    sees_personal_data: true
+  officer:
+    title: Compliance officer
+    can: [proposals.view, proposals.decide]
+    sees_personal_data: false
+  auditor:
+    title: Auditor
+    can: [compliance.view, audit.view, evidence.export]
+    sees_personal_data: false
+  data_scientist:
+    title: Data scientist
+    can: [models.view, models.retrain]
+    sees_personal_data: false

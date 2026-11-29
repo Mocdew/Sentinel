@@ -13,6 +13,7 @@
   models         list, build, validate or retrain model versions; check drift
   feedback       record an analyst's decision on an alert (feeds retraining)
   watch          the regulatory watcher: check sources, review proposals (phase 4)
+  dashboard      load runs into the dashboard database, manage sign-ins, start the dashboard (phase 5)
 """
 from __future__ import annotations
 
@@ -337,6 +338,11 @@ def cmd_watch(args) -> int:
     return review.command(args, cfg)
 
 
+def cmd_dashboard(args) -> int:
+    from .dashboard import cli as dcli
+    return dcli.run(args)
+
+
 def cmd_audit_verify(args) -> int:
     ok, n, why = AuditLog(args.audit).verify()
     print(("Audit log intact: " if ok else "AUDIT LOG ALTERED: ") + why)
@@ -454,6 +460,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--drafts", type=Path, help="default: drafts_dir in the watcher config")
     p.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)
     p.set_defaults(func=cmd_watch)
+
+    p = sub.add_parser("dashboard", help="the dashboard: load runs, manage sign-ins, start it")
+    p.add_argument("action", choices=["load", "serve", "users"])
+    p.add_argument("rest", nargs="*", help="users: add NAME ROLE | remove NAME | list")
+    p.add_argument("--config", type=Path, default=ROOT / "config" / "dashboard.yaml")
+    p.add_argument("--port", type=int, default=8501)
+    p.set_defaults(func=cmd_dashboard)
 
     p = sub.add_parser("audit-verify", help="confirm the audit log has not been altered")
     p.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)
