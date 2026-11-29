@@ -162,7 +162,10 @@ def run_with_versions(env, versions: dict, run_dir: Path | None, ibm_path=None) 
     q = res["queue"]
     ev = {"model": versions["ranking"]["name"], "sha256": versions["ranking"]["sha256"], "cutoff": ranker.cutoff,
           "chosen": ranker.params, "results": res["results"],
-          "baseline": {s: {"measure": b["measure"], "ml_only_missed": len(b["ml_only_missed"])} for s, b in base.items()},
+          "baseline": {s: {"measure": b["measure"], "ml_only_missed": len(b["ml_only_missed"]),
+                           "decoys_alerted": b["decoys_alerted"], "decoy_customers": b["decoy_customers"],
+                           "caught": b["caught"], "suspicious_customers": b["suspicious_customers"],
+                           "includes_drafts": b["includes_drafts"]} for s, b in base.items()},
           "test_average_precision": res["info"].get("test_average_precision"),
           "test_alerts_with_decisions": res["info"].get("test_alerts_with_decisions"),
           "queue_items_test": int(len(q)), "queue_above_cutoff": int(q["above_cutoff"].sum()),
