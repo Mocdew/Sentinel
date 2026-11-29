@@ -11,6 +11,7 @@ reports_dir: reports
 data_dir: data/synthetic
 evidence_connector: file_export       # where customer records come from; a bank would add its own connector
 export_dir: dashboard/exports         # evidence packs for auditors
+session_minutes: 30                   # signed out after this long without activity
 
 # What each role may see and do. Every action is checked here, in the service layer,
 # not only by hiding buttons.

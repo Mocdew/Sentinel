@@ -201,7 +201,7 @@ def page_auditor(s, eng, con, user):
     with t4:
         if sv.can(s, user, "audit.view"):
             ev = st.selectbox("Event", [""] + (sv.audit_trail(s, user)["events"] or []), key="a_event")
-            trail = sv.audit_trail(s, user, event=ev or None)
+            trail = sv.audit_trail(s, user, event=ev or None, connector=con)
             (st.success if trail["intact"] else st.error)(
                 ("Audit chain intact: " if trail["intact"] else "AUDIT LOG ALTERED: ") + trail["explanation"])
             _table([{"When": r["ts"], "Event": r["event"], "Who": r["actor"],
@@ -275,11 +275,39 @@ def main():
 
 
 def current_user(s):
-    """Until sign-in exists (step 5.5): pick a role for a local demo."""
-    if "test_user" in st.session_state:
+    """The signed-in user, or a sign-in form. Signs out after `session_minutes` without activity."""
+    import time
+    from amlengine.dashboard import access
+    if s.extra.get("test_mode") and "test_user" in st.session_state:  # tests only: settings injected by test code
         return st.session_state["test_user"]
-    role = st.sidebar.selectbox("Role (demo)", list(s.roles), key="demo_role")
-    return sv.User("demo", role)
+    user, now = st.session_state.get("user"), time.time()
+    limit = 60 * float(s.extra.get("session_minutes", 30))
+    if user and now - st.session_state.get("last_seen", 0) > limit:
+        st.session_state.pop("user", None)
+        user = None
+        st.info("You were signed out after a period without activity.")
+    if user:
+        st.session_state["last_seen"] = now
+        if st.sidebar.button("Sign out", key="sign_out"):
+            st.session_state.pop("user", None)
+            st.rerun()
+        return user
+    st.title("Sentinel")
+    st.caption("AML policy compliance. Sign in with the name and password your administrator set up.")
+    if not access.load_users(s.users_file):
+        st.warning("No users are set up yet. On the server run: amlengine dashboard users add NAME ROLE")
+        return None
+    with st.form("sign_in"):
+        name = st.text_input("Name", key="si_name")
+        pw = st.text_input("Password", type="password", key="si_password")
+        go = st.form_submit_button("Sign in")
+    if go:
+        u = access.authenticate(s, name, pw)
+        if u:
+            st.session_state["user"], st.session_state["last_seen"] = u, now
+            st.rerun()
+        st.error("Name or password not recognised.")
+    return None
 
 
 if __name__ == "__main__":

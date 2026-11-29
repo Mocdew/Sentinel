@@ -40,7 +40,8 @@ class Settings:
         if url.startswith("sqlite:///") and not url.startswith("sqlite:////") and url != "sqlite:///:memory:":
             url = "sqlite:///" + str(p(url[len("sqlite:///"):]))
         s = cls(url, p(d["users_file"]), p(d["reports_dir"]), p(d["data_dir"]), p(d["export_dir"]),
-                d.get("evidence_connector", "file_export"), d["roles"], root=root)
+                d.get("evidence_connector", "file_export"), d["roles"], root=root,
+                extra={"session_minutes": d.get("session_minutes", 30)})
         for k, v in overrides.items():
             setattr(s, k, v)
         return s

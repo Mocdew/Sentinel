@@ -123,6 +123,11 @@ def item_detail(engine, s: Settings, user: User, connector, run_id: str, item_id
             detail.update(customer=connector.customer(cid), accounts=connector.accounts(cid),
                           transactions=connector.transactions(cid, limit=50), alerts=scenario_alerts(connector, item))
     detail["customer_visible"] = require_customer
+    from .access import mask_record, sees_personal_data
+    if not sees_personal_data(s, user):
+        detail["customer"] = mask_record(detail["customer"]) if detail["customer"] else None
+        detail["accounts"] = [mask_record(a) for a in detail["accounts"]]
+        detail["transactions"] = [mask_record(t) for t in detail["transactions"]]
     return detail
 
 
@@ -260,7 +265,8 @@ def trend(engine, s: Settings, user: User) -> list[dict]:
     return out
 
 
-def audit_trail(s: Settings, user: User, *, event: str | None = None, limit: int = 500) -> dict:
+def audit_trail(s: Settings, user: User, *, event: str | None = None, limit: int = 500, connector=None) -> dict:
+    """The audit log, newest first, with the chain check. Names in it are masked for roles that don't see them."""
     require(s, user, "audit.view")
     import json as _json
     ok, n, why = AuditLog(s.audit_path).verify()
@@ -271,6 +277,10 @@ def audit_trail(s: Settings, user: User, *, event: str | None = None, limit: int
                 e = _json.loads(line)
                 if event in (None, "", e["event"]):
                     rows.append(e)
+    from .access import Redactor, sees_personal_data
+    if not sees_personal_data(s, user):
+        red = Redactor(connector)
+        rows = [{**r, "details": red(_json.dumps(r["details"], ensure_ascii=False, sort_keys=True))} for r in rows]
     return {"intact": ok, "entries": n, "explanation": why, "rows": rows[-limit:][::-1],
             "events": sorted({r["event"] for r in rows}) if event in (None, "") else None}
 
