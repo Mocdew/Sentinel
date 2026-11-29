@@ -113,3 +113,73 @@ def render_evaluation(ev: dict) -> str:
         for r in ev["decoys"]:
             out.append(f"| {r['typology']} | {r['cases']} | {r['cases_flagged_by_rules']} | {r['example']} |")
     return "\n".join(out) + "\n"
+
+
+# ---------------------------------------------------------------- Gate 3
+def gate3(run_dir: Path, phase3_path: Path | None = None) -> dict | None:
+    """Rules alone against rules + ML on the test window, from a run made with `assess --ml`."""
+    from .config import DEFAULT_PHASE3, Phase3Config
+    from .metrics import Measure, gate_check
+    p = Path(run_dir) / "ranking_eval.json"
+    if not p.exists():
+        return None
+    ev = json.loads(p.read_text())
+    cfg = Phase3Config.load(phase3_path or DEFAULT_PHASE3)
+    cand, base = ev["results"]["test"], ev["baseline"]["test"]
+    keys = ("recall", "precision", "alerts_per_1000", "alerts", "transactions", "ml_only_recall")
+    c = Measure(**{k: cand["measure"].get(k) for k in keys})
+    b = Measure(**{k: base["measure"].get(k) for k in keys})
+    verdict = gate_check(c, b, cfg.get("gate"))
+    models = ev.get("uses_models", {})
+    unapproved = [k for k, v in models.items() if (v.get("approval") or {}).get("status") != "approved"]
+    return {"verdict": verdict, "candidate": cand, "baseline": base, "targets": cfg.get("gate"), "models": models,
+            "unapproved_models": unapproved, "includes_drafts": base.get("includes_drafts"), "ibm": ev.get("ibm"),
+            "cutoff": ev.get("cutoff"), "test_average_precision": ev.get("test_average_precision")}
+
+
+def render_gate3(g: dict) -> str:
+    pct = lambda v: "-" if v is None else f"{100 * v:.1f}%"
+    v, c, b, t = g["verdict"], g["candidate"], g["baseline"], g["targets"]
+    cm, bm = c["measure"], b["measure"]
+    out = [f"# Gate 3: {'PASSED' if v['passed'] else 'FAILED'}", "",
+           "Fewer alerts than rules alone at the same catch rate, on the held-out test window "
+           f"({c['window']['from']} to {c['window']['to']}). Unit: the customer.", ""]
+    notes = []
+    if g["unapproved_models"]:
+        notes.append(f"models not approved ({', '.join(g['unapproved_models'])})")
+    if g["includes_drafts"]:
+        notes.append("draft policies")
+    if notes:
+        out += [f"> **Test run:** {' and '.join(notes)}. This proves the method on synthetic data; it is not a "
+                "result to act on.", ""]
+    out += ["| Test window | Rules alone | Rules + ML | Target | Result |", "| --- | ---: | ---: | --- | --- |",
+            f"| Recall on suspicious customers | {pct(bm['recall'])} ({b['caught']} of {b['suspicious_customers']}) | "
+            f"{pct(cm['recall'])} ({c['caught']} of {c['suspicious_customers']}) | at least rules alone | "
+            f"{'pass' if v['checks']['recall']['passed'] else 'FAIL'} |",
+            f"| Alerts per 1,000 transactions | {bm['alerts_per_1000']:.2f} | {cm['alerts_per_1000']:.2f} | "
+            f"at most {v['checks']['alerts_per_1000']['target']:.2f} ({t['min_alert_reduction']:.0%} fewer) | "
+            f"{'pass' if v['checks']['alerts_per_1000']['passed'] else 'FAIL'} |",
+            f"| ML-only patterns rules miss, caught | 0 of {b['ml_only_missed']} (by definition) | "
+            f"{c['rules_missed_caught']} of {c['rules_missed']} ({pct(cm['ml_only_recall'])}) | "
+            f"at least {t['min_ml_only_recall']:.0%} | {'pass' if v['checks']['ml_only_recall']['passed'] else 'FAIL'} |",
+            f"| Precision | {pct(bm['precision'])} | {pct(cm['precision'])} | (reported) | |",
+            f"| Decoys wrongly alerted | {b['decoys_alerted']} of {b['decoy_customers']} | "
+            f"{c['decoys_alerted']} of {c['decoy_customers']} | (reported) | |", "",
+            f"Alert reduction: **{pct(v['alert_reduction'])}** ({bm['alerts']} alerts to {cm['alerts']}). "
+            f"Queue cut-off {g['cutoff']:.3f}, chosen on the validation window. Ranking average precision on "
+            f"analysts' test decisions: {g['test_average_precision']:.3f}.", ""]
+    if not v["passed"]:
+        out.append("**Why it fails:** " + "; ".join(
+            f"{k} is {x['value'] if x['value'] is None else round(x['value'], 4)} against a target of {round(x['target'], 4)}"
+            for k, x in v["checks"].items() if not x["passed"]) + ".")
+        out.append("")
+    out += ["Models: " + ", ".join(f"{k} {m['name']}" for k, m in g["models"].items()), ""]
+    ibm = g.get("ibm") or {}
+    if ibm.get("available"):
+        out += ["## IBM benchmark (network detection only)", "",
+                "| Measure | Value |", "| --- | ---: |",
+                f"| Laundering accounts | {ibm['laundering_accounts']} |", f"| Flagged accounts | {ibm['flagged_accounts']} |",
+                f"| Recall | {pct(ibm['recall'])} |", f"| Precision | {pct(ibm['precision'])} |", ""]
+    else:
+        out += [f"IBM benchmark: {ibm.get('note', 'not run')}.", ""]
+    return "\n".join(out)

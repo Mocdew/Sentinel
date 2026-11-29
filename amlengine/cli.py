@@ -170,16 +170,23 @@ def cmd_evaluate(args) -> int:
     if labels is None:
         data_path = Path(json.loads((run_dir / "results.json").read_text())["data"]["path"])
         labels = data_path / "labels" / "planted_cases.csv"
+    from .evaluate import gate3, render_gate3
     ev = evaluate_run(run_dir, labels)
     text = render_evaluation(ev)
+    g3 = gate3(run_dir, args.phase3)
+    if g3:
+        text += "\n" + render_gate3(g3)
     (run_dir / "evaluation.md").write_text(text)
-    AuditLog(args.audit).record("gate_check", getpass.getuser(), {
-        "run_id": ev["run_id"], "gate_passed": ev["gate_passed"], "planted": ev["planted"],
-        "caught": ev["caught"], "missed": len(ev["missed"]), "unexpected": len(ev["unexpected"]),
-        "unexplained": len(ev["unexplained"])})
+    details = {"run_id": ev["run_id"], "gate_passed": ev["gate_passed"], "planted": ev["planted"],
+               "caught": ev["caught"], "missed": len(ev["missed"]), "unexpected": len(ev["unexpected"]),
+               "unexplained": len(ev["unexplained"])}
+    if g3:
+        details["gate3_passed"] = g3["verdict"]["passed"]
+        details["gate3_checks"] = {k: x["value"] for k, x in g3["verdict"]["checks"].items()}
+    AuditLog(args.audit).record("gate_check", getpass.getuser(), details)
     print(text)
     print(f"Wrote {run_dir / 'evaluation.md'}")
-    return 0 if ev["gate_passed"] else 1
+    return 0 if ev["gate_passed"] and (g3 is None or g3["verdict"]["passed"]) else 1
 
 
 def cmd_baseline(args) -> int:
@@ -346,6 +353,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--reports", type=Path, default=DEFAULT_REPORTS)
     p.add_argument("--labels", type=Path, help="labels CSV (default: the run's dataset labels)")
     p.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)
+    p.add_argument("--phase3", type=Path, default=DEFAULT_PHASE3)
     p.set_defaults(func=cmd_evaluate)
 
     p = sub.add_parser("baseline", help="measure rules alone on the test window")
