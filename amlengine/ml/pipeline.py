@@ -89,117 +89,144 @@ QUEUE_SECTION = "## Ranked alert queue (test window)"
 PRIORITY_SECTION = "## Priority of findings and flags"
 
 
-def ml_flags_all(ds, profile, cfg, truth, models_dir, audit, retrain=False):
-    """Anomaly, network and name-match flags over the whole history, and the anomaly model used."""
-    from . import anomaly, names, network
-    meta = None if retrain else latest(models_dir, "anomaly")
-    if meta is not None and meta.get("data_file_hashes") != ds.file_hashes:
-        meta = None
-    if meta is None:
-        model, aflags, _ = anomaly.run(ds, profile, cfg, truth.as_of, split=None)
-        meta = anomaly.save(model, cfg, models_dir, ds, truth.as_of, audit)
-    else:
-        model, aflags, _ = anomaly.run(ds, profile, cfg, truth.as_of, model=load_model(models_dir, meta), split=None)
-    for f in aflags:
-        f.model = meta["name"]
-    nv = network.config_version(cfg)
-    nflags = network.to_flags(network.detect(ds, cfg), nv["name"], cfg.get("network.score.min_score"))
-    cands = names.score_all(ds, cfg, truth.as_of)
-    thr = names.choose_threshold(cands, truth, cfg.get("names.tune_windows"), cfg)
-    mv = names.config_version(cfg)
-    mflags = names.to_flags(cands, thr, mv["name"], truth.window("train")[0], truth.window("test")[1])
-    versions = {"anomaly": {"name": meta["name"], "sha256": meta["sha256"], "threshold": model.threshold},
-                "network": {**nv, "threshold": cfg.get("network.score.min_score")},
-                "name_match": {**mv, "threshold": thr}}
-    return model, {"anomaly": aflags, "network": nflags, "name_match": mflags}, versions
-
-
 def run_ranking(*, data_dir: Path, run_dir: Path, profile_path: Path, schema_path: Path, phase3_path: Path,
                 policies_dir: Path, audit: Path | None, retrain: bool = False, ibm_path: Path | None = None) -> dict:
+    """Build new candidate versions of every model and run them into this run folder (exploration)."""
+    from . import governance
+    env = governance.load_env(data_dir=data_dir, policies_dir=policies_dir, profile_path=profile_path,
+                              schema_path=schema_path, phase3_path=phase3_path, audit=audit)
+    versions = {k: governance.build(k, env) for k in ("anomaly", "network", "names")}
+    return run_with_versions(env, {**versions, "ranking": None}, run_dir, ibm_path=ibm_path)
+
+
+def run_approved(*, data_dir: Path, run_dir: Path, profile_path: Path, schema_path: Path, phase3_path: Path,
+                 policies_dir: Path, audit: Path | None, allow_candidates: bool = False, ibm_path=None) -> dict:
+    """Run the approved version of every model (or, as a test, the newest candidates)."""
+    from . import governance
+    env = governance.load_env(data_dir=data_dir, policies_dir=policies_dir, profile_path=profile_path,
+                              schema_path=schema_path, phase3_path=phase3_path, audit=audit)
+    versions = resolve_all(env, allow_candidates)
+    return run_with_versions(env, versions, run_dir, ibm_path=ibm_path)
+
+
+def resolve_all(env, allow_candidates: bool) -> dict:
+    from . import governance
+    try:
+        return {k: governance.resolve(k, env, allow_candidates) for k in governance.KINDS}
+    except governance.NotApproved as exc:
+        raise ModelError(str(exc)) from exc
+
+
+def run_with_versions(env, versions: dict, run_dir: Path | None, ibm_path=None) -> dict:
+    """Flags from the given anomaly, network and names versions, ranked by the given ranking version.
+
+    versions["ranking"] None: fit a new ranking candidate on these flags and save it.
+    """
     import csv
     from ..baseline import compute_baseline
-    from ..policies import validate_policies
-    from . import ranking
+    from . import governance, ranking
     from .flags import set_report_section
     from .store import save_model
-    cfg = Phase3Config.load(phase3_path)
-    profile, model_def = Profile.load(profile_path), DataModel.load(schema_path)
-    ds = Dataset.load(data_dir, model_def)
-    truth = load_truth(data_dir, cfg)
-    policies, issues = validate_policies(policies_dir, model_def, profile)
-    if issues:
-        raise ModelError("policy files have problems; run `amlengine validate`")
-    models_dir = ROOT / cfg.get("models_dir")
-    anomaly_model, flags, versions = ml_flags_all(ds, profile, cfg, truth, models_dir, audit, retrain)
+    ds, cfg, truth = env.ds, env.cfg, env.truth
+    flags = {"anomaly": governance.flags_for("anomaly", env, versions["anomaly"]),
+             "network": governance.flags_for("network", env, versions["network"]),
+             "name_match": governance.flags_for("names", env, versions["names"])}
+    anomaly_model = load_model(env.models_dir, versions["anomaly"])
     all_flags = [f.to_dict() for fl in flags.values() for f in fl]
-    base = {s: compute_baseline(data_dir=data_dir, policies_dir=policies_dir, profile_path=profile_path,
-                                schema_path=schema_path, phase3_path=phase3_path, split=s) for s in ("validation", "test")}
-    res = ranking.run(ds, profile, policies, cfg, truth, anomaly_model, all_flags, base)
+    base = {s: compute_baseline(data_dir=env.data_dir, policies_dir=env.policies_dir, profile_path=env.profile_path,
+                                schema_path=env.schema_path, phase3_path=env.phase3_path, split=s)
+            for s in ("validation", "test")}
+    loaded = load_model(env.models_dir, versions["ranking"]) if versions["ranking"] else None
+    res = ranking.run(ds, env.profile, env.policies, cfg, truth, anomaly_model, all_flags, base, ranker=loaded)
     ranker = res["ranker"]
-    meta = save_model(models_dir, "ranking", ranker, {
-        "purpose": "Rank alerts and flags by how likely they are to be real, so analysts see those first",
-        "method": "LightGBM on analyst decisions, isotonic calibration on validation, SHAP reasons",
-        "settings": cfg.get("ranking"), "chosen": ranker.params, "cutoff": ranker.cutoff,
-        "features": ranker.columns, "sources": ranker.sources, "grid": res["info"].get("grid"),
-        "train_window": [d.isoformat() for d in cfg.window("train", truth.as_of)],
-        "tuning_window": [d.isoformat() for d in cfg.window("validation", truth.as_of)],
-        "uses_models": versions, "data_file_hashes": ds.file_hashes, "as_of": truth.as_of.isoformat(),
-        "results": {s: r["measure"] for s, r in res["results"].items()},
-        "test_average_precision": res["info"].get("test_average_precision")})
-    if audit:
-        AuditLog(audit).record("ml_model_trained", getpass.getuser(), {
-            "model": meta["name"], "file": meta["file"], "sha256": meta["sha256"], "cutoff": ranker.cutoff,
-            "uses_models": versions, "data_file_hashes": ds.file_hashes})
-    # flags for the test window, by source
-    lo, hi = cfg.window("test", truth.as_of)
-    for source, fl in flags.items():
-        mine = [f for f in fl if lo <= f.date <= hi]
-        write_flags(run_dir, source, mine, {"model": versions[source]["name"], "sha256": versions[source]["sha256"],
-                                            "threshold": versions[source]["threshold"]})
-    # the ranked queue
+    uses = {k: {"name": versions[k]["name"], "sha256": versions[k]["sha256"]} for k in ("anomaly", "network", "names")}
+    if versions["ranking"] is None:
+        meta = save_model(env.models_dir, "ranking", ranker, {
+            "purpose": governance.PURPOSE["ranking"], "method": governance.METHOD["ranking"],
+            "owner": cfg.get("governance.owners.ranking"), "status": "candidate",
+            "settings": cfg.get("ranking"), "chosen": ranker.params, "cutoff": ranker.cutoff,
+            "features": ranker.columns, "sources": ranker.sources, "grid": res["info"].get("grid"),
+            "train_window": [d.isoformat() for d in cfg.window("train", truth.as_of)],
+            "tuning_window": [d.isoformat() for d in cfg.window("validation", truth.as_of)],
+            "uses_models": uses, "data_file_hashes": ds.file_hashes, "as_of": truth.as_of.isoformat()})
+        if env.audit:
+            AuditLog(env.audit).record("ml_model_built", getpass.getuser(), {
+                "model": meta["name"], "file": meta["file"], "sha256": meta["sha256"], "cutoff": ranker.cutoff,
+                "uses_models": uses})
+        versions = {**versions, "ranking": meta}
+    thresholds = {"anomaly": anomaly_model.threshold, "network": cfg.get("network.score.min_score"),
+                  "name_match": load_model(env.models_dir, versions["names"])["threshold"]}
+    used = {k: {"name": v["name"], "sha256": v["sha256"],
+                "approval": v.get("approval", {"status": "candidate (just built: not approved)"})}
+            for k, v in versions.items()}
     q = res["queue"]
-    with (Path(run_dir) / "ranked_queue.csv").open("w", newline="") as fh:
+    ev = {"model": versions["ranking"]["name"], "sha256": versions["ranking"]["sha256"], "cutoff": ranker.cutoff,
+          "chosen": ranker.params, "results": res["results"],
+          "baseline": {s: {"measure": b["measure"], "ml_only_missed": len(b["ml_only_missed"])} for s, b in base.items()},
+          "test_average_precision": res["info"].get("test_average_precision"),
+          "test_alerts_with_decisions": res["info"].get("test_alerts_with_decisions"),
+          "queue_items_test": int(len(q)), "queue_above_cutoff": int(q["above_cutoff"].sum()),
+          "uses_models": used, "ibm": ibm_check(ibm_path, cfg), "grid": res["info"].get("grid")}
+    text = render_ranking(ev)
+    out = {"versions": versions, "eval": ev, "result": res, "text": text, "meta": versions["ranking"]}
+    if run_dir is None:
+        return out
+    run_dir = Path(run_dir)
+    lo, hi = cfg.window("test", truth.as_of)
+    src_kind = {"anomaly": "anomaly", "network": "network", "name_match": "names"}
+    for source, fl in flags.items():
+        v = versions[src_kind[source]]
+        write_flags(run_dir, source, [f for f in fl if lo <= f.date <= hi],
+                    {"model": v["name"], "sha256": v["sha256"], "threshold": thresholds[source]})
+    with (run_dir / "ranked_queue.csv").open("w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["rank", "customer_id", "source", "day", "probability", "above_cutoff", "reasons"])
         for i, r in enumerate(q.itertuples(), 1):
             w.writerow([i, r.customer_id, r.source, r.day, f"{r.probability:.4f}", r.above_cutoff, " | ".join(r.reasons)])
-    # priorities for every rule finding and every test-window flag
-    results = json.loads((Path(run_dir) / "results.json").read_text())
+    results = json.loads((run_dir / "results.json").read_text())
     an_best = {}
     for f in flags["anomaly"]:
         if lo <= f.date <= hi:
             an_best[f.customer_id] = max(an_best.get(f.customer_id, 0), f.score)
     scores = res["context"].anomaly_scores
-    latest_day = hi
     for cid in {c["customer_id"] for c in ds.tables["customers"]}:
-        v = scores.get((cid, latest_day))
+        v = scores.get((cid, hi))
         if v is not None and v == v:
             an_best[cid] = max(an_best.get(cid, 0), float(v))
     test_flags = [f.to_dict() for fl in flags.values() for f in fl if lo <= f.date <= hi]
     prio = ranking.prioritise(results["findings"], test_flags, ds, truth, an_best, cfg)
-    with (Path(run_dir) / "priority.csv").open("w", newline="") as fh:
+    with (run_dir / "priority.csv").open("w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["rank", "item", "kind", "customer_id", "severity", "priority", "breakdown", "message"])
         for i, p in enumerate(prio, 1):
             w.writerow([i, p["item"], p["kind"], p["customer_id"], p["severity"], p["priority"], p["breakdown"], p["message"]])
-    ibm = ibm_check(ibm_path, cfg)
-    ev = {"model": meta["name"], "sha256": meta["sha256"], "cutoff": ranker.cutoff, "chosen": ranker.params,
-          "results": res["results"], "baseline": {s: {"measure": b["measure"], "ml_only_missed": len(b["ml_only_missed"])}
-                                                  for s, b in base.items()},
-          "test_average_precision": res["info"].get("test_average_precision"),
-          "test_alerts_with_decisions": res["info"].get("test_alerts_with_decisions"),
-          "queue_items_test": int(len(q)), "queue_above_cutoff": int(q["above_cutoff"].sum()),
-          "uses_models": versions, "ibm": ibm, "grid": res["info"].get("grid")}
-    (Path(run_dir) / "ranking_eval.json").write_text(json.dumps(ev, indent=2, default=str) + "\n")
-    text = render_ranking(ev)
-    (Path(run_dir) / "ranking_eval.md").write_text(text)
+    (run_dir / "ranking_eval.json").write_text(json.dumps(ev, indent=2, default=str) + "\n")
+    (run_dir / "ranking_eval.md").write_text(text)
+    (run_dir / "ml_run.json").write_text(json.dumps({"models": used}, indent=2, default=str) + "\n")
+    set_report_section(run_dir, MODELS_SECTION, render_models(used))
     set_report_section(run_dir, PRIORITY_SECTION, render_priority(prio))
-    set_report_section(run_dir, QUEUE_SECTION, render_queue(q, ranker.cutoff, meta["name"]))
-    if audit:
-        AuditLog(audit).record("ml_scoring_run", getpass.getuser(), {
-            "model": meta["name"], "sha256": meta["sha256"], "run_dir": str(run_dir),
-            "uses_models": versions, "test": res["results"]["test"]["measure"]})
-    return {"text": text, "eval": ev, "meta": meta, "result": res}
+    set_report_section(run_dir, QUEUE_SECTION, render_queue(q, ranker.cutoff, versions["ranking"]["name"]))
+    if env.audit:
+        AuditLog(env.audit).record("ml_scoring_run", getpass.getuser(), {
+            "run_dir": str(run_dir), "models": {k: {"name": v["name"], "sha256": v["sha256"]} for k, v in used.items()},
+            "test": res["results"]["test"]["measure"]})
+    return out
+
+
+MODELS_SECTION = "## ML models used in this run"
+
+
+def render_models(used: dict) -> str:
+    out = [MODELS_SECTION, "", "| Model | Version | Hash | Approval |", "| --- | --- | --- | --- |"]
+    for k, v in used.items():
+        a = v.get("approval") or {}
+        who = (f"approved by {a['approved_by']} on {a['approved_on']}" if a.get("status") == "approved"
+               else a.get("status", "-"))
+        out.append(f"| {k} | {v['name']} | `{v['sha256'][:12]}` | {who} |")
+    if any((v.get("approval") or {}).get("status") != "approved" for v in used.values()):
+        out += ["", "> **Test run.** At least one model is not approved, so the ML results above are a test, "
+                "not something to act on."]
+    return "\n".join(out) + "\n"
 
 
 def ibm_check(path, cfg) -> dict:

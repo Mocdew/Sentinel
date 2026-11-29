@@ -1,0 +1,33 @@
+{
+  "model": "network-v1",
+  "kind": "network",
+  "sha256": "ed8084bb3bd7b7d323158188847c8ce945eeb6f3661619c6fcc14cf886e4337e",
+  "window": [
+    "2026-11-13",
+    "2026-11-27"
+  ],
+  "measures": {
+    "recall": 0.7872340425531915,
+    "precision": 1.0,
+    "alerts_per_1000": 3.895351897668053,
+    "ring_recall": 0.9866666666666667,
+    "decoys_flagged": 0
+  },
+  "checks": [
+    {
+      "name": "recall on mule rings and circular flows",
+      "value": 0.9866666666666667,
+      "rule": ">= 0.7",
+      "passed": true
+    },
+    {
+      "name": "decoys flagged",
+      "value": 0,
+      "rule": "<= 2",
+      "passed": true
+    }
+  ],
+  "verdict": "passed",
+  "previous": null,
+  "validated_at": "2026-11-29T12:36:42+00:00"
+}

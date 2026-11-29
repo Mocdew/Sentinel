@@ -10,6 +10,8 @@
   baseline       measure rules alone on the test window: what phase 3 must beat
   benchmark-load read a copy of the IBM AML dataset (skips if the file is absent)
   ml             train or run a phase 3 model and add its flags to a run's report
+  models         list, build, validate or retrain model versions; check drift
+  feedback       record an analyst's decision on an alert (feeds retraining)
 """
 from __future__ import annotations
 
@@ -108,7 +110,22 @@ def cmd_check_data(args) -> int:
     return 0
 
 
+def _env(args):
+    from .ml import governance
+    return governance.load_env(data_dir=args.data, policies_dir=args.policies, profile_path=args.profile,
+                               schema_path=args.schema, phase3_path=args.phase3, audit=args.audit)
+
+
 def cmd_assess(args) -> int:
+    versions = env = None
+    if args.ml:
+        from .ml import pipeline
+        env = _env(args)
+        try:
+            versions = pipeline.resolve_all(env, args.include_candidate_models)
+        except pipeline.ModelError as exc:
+            print(f"Not run: {exc}")
+            return 2
     try:
         run, paths = run_assessment(data_dir=args.data, policies_dir=args.policies, profile_path=args.profile,
                                     schema_path=args.schema, out_root=args.out, audit_path=args.audit,
@@ -126,6 +143,16 @@ def cmd_assess(args) -> int:
     print(f"  control checks: {t['control_records_passed']:,} of {t['control_records_checked']:,} records pass")
     for p in paths.values():
         print(f"  wrote {p}")
+    if versions:
+        from .ml import pipeline
+        out = pipeline.run_with_versions(env, versions, paths["results"].parent)
+        status = lambda v: (v.get("approval") or {}).get("status", "-")
+        print("ML models: " + ", ".join(f"{v['name']} ({status(v)})" for v in versions.values()))
+        if any(status(v) != "approved" for v in versions.values()):
+            print("TEST RUN: includes ML models that have not been approved.")
+        t = out["eval"]["results"]["test"]["measure"]
+        print(f"  ranked queue: {out['eval']['queue_above_cutoff']} of {out['eval']['queue_items_test']} test-window "
+              f"items above the cut-off; recall {t['recall']:.1%} at {t['alerts_per_1000']:.2f} alerts per 1,000")
     return 0
 
 
@@ -207,6 +234,65 @@ def cmd_ml(args) -> int:
     return 0
 
 
+def cmd_models(args) -> int:
+    from .ml import governance
+    from .ml.store import list_models
+    env = _env(args)
+    kinds = [args.kind] if getattr(args, "kind", None) else governance.KINDS
+    if args.action == "list":
+        for k in governance.KINDS:
+            versions = list_models(env.models_dir, k)
+            if not versions:
+                print(f"{k:8} no versions built")
+            for m in versions:
+                why = governance.approval_problems(m, env.cards_dir)
+                print(f"{k:8} {m['name']:12} {m['sha256'][:12]}  " + ("APPROVED" if not why else "not approved: " + "; ".join(why)))
+        return 0
+    if args.action == "drift":
+        r = governance.drift(env)
+        text = governance.render_drift(r)
+        out = args.out or ROOT / "reports" / "drift.md"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text)
+        print(text)
+        print(f"Wrote {out}")
+        return 0
+    if args.action in ("build", "retrain"):
+        if args.kind is None:
+            print("Name the model to build: anomaly, network, names or ranking.")
+            return 2
+        meta = governance.build(args.kind, env)
+        print(f"Built candidate {meta['name']} ({meta['sha256'][:12]}); approved versions are unchanged.")
+        r = governance.validate(args.kind, env, meta)
+        print(governance.render_validation(r))
+        print(f"Card: {governance.card_path(env, meta['name'])}")
+        return 0
+    if args.action == "validate":
+        for k in kinds:
+            from .ml.store import latest
+            meta = latest(env.models_dir, k)
+            if meta is None:
+                print(f"{k}: no version built")
+                continue
+            r = governance.validate(k, env, meta)
+            print(governance.render_validation(r))
+        return 0
+    return 2
+
+
+def cmd_feedback(args) -> int:
+    from .ml import governance
+    try:
+        row = governance.record_feedback(args.data, args.alert, args.decision, args.note, args.analyst or getpass.getuser(),
+                                         args.audit)
+    except ValueError as exc:
+        print(f"Not recorded: {exc}")
+        return 2
+    print(f"Recorded {row['decision']} for {row['alert_id']} by {row['analyst']}; it will be used the next time the "
+          "ranking model is retrained (`amlengine models retrain ranking`).")
+    return 0
+
+
 def cmd_audit_verify(args) -> int:
     ok, n, why = AuditLog(args.audit).verify()
     print(("Audit log intact: " if ok else "AUDIT LOG ALTERED: ") + why)
@@ -249,6 +335,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--as-of", help="assessment date, YYYY-MM-DD (default: the dataset's as-of date)")
     p.add_argument("--include-drafts", action="store_true",
                    help="also run policies that have not been signed off (test runs only)")
+    p.add_argument("--ml", action="store_true", help="also run the approved phase 3 models (separate report sections)")
+    p.add_argument("--include-candidate-models", action="store_true",
+                   help="with --ml: use the newest models even if not approved (test runs only)")
+    p.add_argument("--phase3", type=Path, default=DEFAULT_PHASE3)
     p.set_defaults(func=cmd_assess)
 
     p = sub.add_parser("evaluate", help="check a run against the planted labels")
@@ -284,6 +374,25 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--ibm", type=Path, help="ranking: an IBM AML transactions file to benchmark on, if you have one")
     p.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)
     p.set_defaults(func=cmd_ml)
+
+    p = sub.add_parser("models", help="list, build, validate or retrain model versions; check drift")
+    _common(p)
+    p.add_argument("action", choices=["list", "build", "validate", "retrain", "drift"])
+    p.add_argument("kind", nargs="?", choices=["anomaly", "network", "names", "ranking"])
+    p.add_argument("--data", type=Path, default=DEFAULT_DATA)
+    p.add_argument("--phase3", type=Path, default=DEFAULT_PHASE3)
+    p.add_argument("--out", type=Path, help="drift: where to write the report")
+    p.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)
+    p.set_defaults(func=cmd_models)
+
+    p = sub.add_parser("feedback", help="record an analyst's decision on an alert")
+    p.add_argument("alert", help="alert ID, e.g. AL00123")
+    p.add_argument("decision", choices=["true_positive", "false_positive"])
+    p.add_argument("--note", default="")
+    p.add_argument("--analyst", help="default: your user name")
+    p.add_argument("--data", type=Path, default=DEFAULT_DATA)
+    p.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)
+    p.set_defaults(func=cmd_feedback)
 
     p = sub.add_parser("audit-verify", help="confirm the audit log has not been altered")
     p.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)

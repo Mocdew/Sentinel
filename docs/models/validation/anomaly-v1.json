@@ -1,0 +1,31 @@
+{
+  "model": "anomaly-v1",
+  "kind": "anomaly",
+  "sha256": "5f56e72afd64c25cb63473b5ecb0dedf8a68007e79d2adabc8af3f1e4467330d",
+  "window": [
+    "2026-11-13",
+    "2026-11-27"
+  ],
+  "measures": {
+    "recall": 0.13829787234042554,
+    "precision": 0.8076923076923077,
+    "alerts_per_1000": 1.3686371532347212
+  },
+  "checks": [
+    {
+      "name": "precision",
+      "value": 0.8076923076923077,
+      "rule": ">= 0.3",
+      "passed": true
+    },
+    {
+      "name": "alerts per 1,000 transactions",
+      "value": 1.3686371532347212,
+      "rule": "<= 3.0",
+      "passed": true
+    }
+  ],
+  "verdict": "passed",
+  "previous": null,
+  "validated_at": "2026-11-29T12:36:38+00:00"
+}
