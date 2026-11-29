@@ -12,6 +12,7 @@
   ml             train or run a phase 3 model and add its flags to a run's report
   models         list, build, validate or retrain model versions; check drift
   feedback       record an analyst's decision on an alert (feeds retraining)
+  watch          the regulatory watcher: check sources, review proposals (phase 4)
 """
 from __future__ import annotations
 
@@ -300,6 +301,42 @@ def cmd_feedback(args) -> int:
     return 0
 
 
+def _watch_cfg(args):
+    from .watcher.sources import WatcherConfig
+    return WatcherConfig.load(args.watcher, state_dir=args.state, drafts_dir=args.drafts)
+
+
+def cmd_watch(args) -> int:
+    from .watcher import review
+    from .watcher.fetch import FetchError, LiveFetcher, OfflineFetcher
+    from .watcher.run import run_watch
+    if args.action == "gate":
+        from .watcher.gate import render_gate4, run_gate
+        result = run_gate(profile_path=args.profile, policies_dir=args.policies, schema_path=args.schema,
+                          watcher_path=args.watcher)
+        print(render_gate4(result))
+        AuditLog(args.audit).record("gate_check", getpass.getuser(), {
+            "gate": 4, "passed": result["passed"],
+            "checks": {c["check"]: c["passed"] for c in result["checks"]}})
+        return 0 if result["passed"] else 1
+    cfg = _watch_cfg(args)
+    if args.action == "run":
+        if bool(args.live) == bool(args.offline):
+            print("Choose one: --live (fetch the official sources) or --offline DIR (read local copies).")
+            return 2
+        try:
+            fetcher = LiveFetcher(cfg.fetch) if args.live else OfflineFetcher(args.offline)
+        except FetchError as e:
+            print(e)
+            return 2
+        mode = "live" if args.live else f"offline {args.offline}"
+        run = run_watch(cfg, fetcher, profile_path=args.profile, policies_dir=args.policies,
+                        audit_path=args.audit, mode=mode, only=args.source)
+        print(review.render_run_short(run, cfg.state_dir))
+        return 1 if run["alerts"] else 0
+    return review.command(args, cfg)
+
+
 def cmd_audit_verify(args) -> int:
     ok, n, why = AuditLog(args.audit).verify()
     print(("Audit log intact: " if ok else "AUDIT LOG ALTERED: ") + why)
@@ -401,6 +438,22 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--data", type=Path, default=DEFAULT_DATA)
     p.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)
     p.set_defaults(func=cmd_feedback)
+
+    p = sub.add_parser("watch", help="regulatory watcher: check sources, review proposals, run Gate 4")
+    _common(p)
+    p.add_argument("action", choices=["run", "list", "show", "approve", "reject", "gate"])
+    p.add_argument("proposal", nargs="?", help="show/approve/reject: proposal ID, e.g. WP-0001")
+    p.add_argument("--live", action="store_true", help="run: fetch the official sources named in the config")
+    p.add_argument("--offline", type=Path, metavar="DIR", help="run: read local copies <DIR>/<source>.<format>")
+    p.add_argument("--source", action="append", help="run: only this source (repeatable)")
+    p.add_argument("--all", action="store_true", help="list: include decided proposals")
+    p.add_argument("--by", help="approve/reject: the compliance officer deciding")
+    p.add_argument("--note", help="approve/reject: the reason, kept on record")
+    p.add_argument("--watcher", type=Path, default=ROOT / "config" / "watcher.yaml")
+    p.add_argument("--state", type=Path, help="default: state_dir in the watcher config")
+    p.add_argument("--drafts", type=Path, help="default: drafts_dir in the watcher config")
+    p.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)
+    p.set_defaults(func=cmd_watch)
 
     p = sub.add_parser("audit-verify", help="confirm the audit log has not been altered")
     p.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)
