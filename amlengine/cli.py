@@ -432,7 +432,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("watch", help="regulatory watcher: check sources, list, show, approve or reject proposals")
     _common(p)
-    p.add_argument("action", choices=["run", "list", "show"])
+    p.add_argument("action", choices=["run", "list", "show", "approve", "reject"])
     p.add_argument("proposal", nargs="?", help="show/approve/reject: proposal ID, e.g. WP-0001")
     p.add_argument("--live", action="store_true", help="run: fetch the official sources named in the config")
     p.add_argument("--offline", type=Path, metavar="DIR", help="run: read local copies <DIR>/<source>.<format>")

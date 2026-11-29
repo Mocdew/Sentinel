@@ -53,7 +53,8 @@ def run_assessment(*, data_dir: Path, policies_dir: Path, profile_path: Path, sc
         "engine_version": __version__,
         "includes_drafts": any(p.status != "active" for p in chosen),
         "data": {"path": str(data_dir), "manifest": ds.manifest, "file_hashes": ds.file_hashes},
-        "profile": {"id": profile.profile_id, "name": profile.name, "sha256": file_sha256(profile_path)},
+        "profile": {"id": profile.profile_id, "name": profile.name, "version": profile.version,
+                    "sha256": file_sha256(profile_path)},
         "policies": [{"id": p.id, "title": p.title, "version": p.version, "status": p.status, "kind": p.kind,
                       "severity": p.severity, "sha256": file_sha256(p.path)} for p in sorted(chosen, key=lambda p: p.id)],
     }
@@ -63,7 +64,7 @@ def run_assessment(*, data_dir: Path, policies_dir: Path, profile_path: Path, sc
     AuditLog(audit_path).record("assessment_run", actor or getpass.getuser(), {
         "run_id": run_id, "as_of": run["as_of"], "includes_drafts": run["includes_drafts"],
         "policies": [f"{p['id']}@v{p['version']} ({p['status']}) {p['sha256'][:12]}" for p in run["policies"]],
-        "profile_sha256": run["profile"]["sha256"], "data_file_hashes": ds.file_hashes,
+        "profile_version": profile.version, "profile_sha256": run["profile"]["sha256"], "data_file_hashes": ds.file_hashes,
         "outputs": {p.name: file_sha256(p) for p in paths.values()}, "totals": run["totals"],
     })
     return run, paths

@@ -30,6 +30,7 @@ class Profile:
     currency: str
     settings: dict[str, dict]
     path: Path | None = None
+    version: int = 1
 
     @classmethod
     def load(cls, path: Path = DEFAULT_PROFILE) -> "Profile":
@@ -40,7 +41,8 @@ class Profile:
         for name, setting in data["settings"].items():
             if not isinstance(setting, dict) or "value" not in setting or "set_by" not in setting:
                 raise ValueError(f"{path}: setting '{name}' needs 'value' and 'set_by'")
-        return cls(data["profile_id"], data["name"], data["currency"], data["settings"], Path(path))
+        return cls(data["profile_id"], data["name"], data["currency"], data["settings"], Path(path),
+                   int(data.get("version", 1)))
 
     def lookup(self, ref: str) -> Any:
         """Resolve '$profile.setting[.key...]' to its value. Raises KeyError if absent."""

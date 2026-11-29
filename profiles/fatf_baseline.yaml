@@ -10,6 +10,7 @@
 #   bank    - an internal risk-appetite choice; the value here is illustrative
 
 profile_id: fatf-baseline
+version: 1          # raised by each approved watcher proposal; see the changelog at the end
 name: FATF baseline
 currency: USD   # FATF expresses thresholds in USD/EUR
 verify_before_production: true
@@ -110,3 +111,10 @@ settings:
     unit: USD
     set_by: country
     reference: "Not a FATF requirement - optional national add-on (e.g. currency transaction reports)"
+
+# Every approved change is recorded here by `amlengine watch approve`.
+changelog:
+  - version: 1
+    date: '2026-11-28'
+    by: null
+    note: Initial FATF baseline (phase 1), entered by hand.
