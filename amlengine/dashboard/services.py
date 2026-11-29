@@ -314,3 +314,75 @@ def export_evidence(engine, s: Settings, user: User, run_id: str) -> "Path":
         z.writestr("MANIFEST.json", _json.dumps(manifest, indent=2))
     log_action(engine, s, user, "evidence_exported", run_id, "", "", {"file": out.name, "files": len(hashes)})
     return out
+
+
+# ================================================================== data scientist
+def _ml_env(s: Settings):
+    import dataclasses
+    from ..ml import governance
+    env = governance.load_env(data_dir=s.data_dir, policies_dir=s.policies_dir, profile_path=s.profile_path,
+                              schema_path=s.schema_path, phase3_path=s.phase3_path, audit=s.audit_path)
+    over = {k: s.extra[k] for k in ("models_dir", "cards_dir") if s.extra.get(k)}
+    return dataclasses.replace(env, **over) if over else env
+
+
+def _ml_dirs(s: Settings):
+    from ..config import Phase3Config
+    cfg = Phase3Config.load(s.phase3_path)
+    return (s.extra.get("models_dir") or s.root / cfg.get("models_dir"),
+            s.extra.get("cards_dir") or s.root / cfg.get("governance.cards_dir"))
+
+
+def model_status(s: Settings, user: User) -> list[dict]:
+    """Every model version: approval state, why it may not be used, and its validation result."""
+    require(s, user, "models.view")
+    import json as _json
+    from ..ml.governance import KINDS, approval_problems
+    from ..ml.store import list_models
+    models_dir, cards_dir = _ml_dirs(s)
+    out = []
+    for kind in KINDS:
+        for m in list_models(models_dir, kind) if models_dir.exists() else []:
+            why = approval_problems(m, cards_dir)
+            vpath = cards_dir / "validation" / f"{m['name']}.json"
+            v = _json.loads(vpath.read_text()) if vpath.exists() else None
+            out.append({"kind": kind, "name": m["name"], "sha256": m["sha256"], "approved": not why,
+                        "problems": why, "validation": (v or {}).get("verdict", "not run"),
+                        "checks": (v or {}).get("checks", []), "measures": (v or {}).get("measures", {})})
+    return out
+
+
+def feedback_volume(s: Settings, user: User) -> dict:
+    require(s, user, "models.view")
+    import csv as _csv
+    from collections import Counter
+    from ..ml.governance import feedback_path
+    p = feedback_path(s.data_dir)
+    rows = list(_csv.DictReader(p.open(newline=""))) if p.exists() else []
+    return {"total": len(rows), "by_decision": dict(Counter(r["decision"] for r in rows)),
+            "by_analyst": dict(Counter(r["analyst"] for r in rows)),
+            "by_day": dict(sorted(Counter(r["recorded_at"][:10] for r in rows).items())),
+            "latest": rows[-1]["recorded_at"] if rows else None}
+
+
+def drift_check(engine, s: Settings, user: User) -> dict:
+    require(s, user, "models.view")
+    from ..ml import governance
+    r = governance.drift(_ml_env(s))
+    log_action(engine, s, user, "drift_checked", "", "", r["status"], {"status": r["status"]})
+    return {**r, "text": governance.render_drift(r)}
+
+
+def retrain(engine, s: Settings, user: User, kind: str) -> dict:
+    """Build a new candidate version and validate it. Approved versions stay in use until a card is signed."""
+    require(s, user, "models.retrain")
+    from ..ml import governance
+    if kind not in governance.KINDS:
+        raise ActionError(f"unknown model kind {kind}")
+    env = _ml_env(s)
+    meta = governance.build(kind, env)
+    report = governance.validate(kind, env, meta)
+    log_action(engine, s, user, "model_retrained", meta["name"], "", "",
+               {"sha256": meta["sha256"], "validation": report.get("verdict")})
+    return {"name": meta["name"], "validation": report.get("verdict"), "text": governance.render_validation(report),
+            "card": str(governance.card_path(env, meta["name"]))}

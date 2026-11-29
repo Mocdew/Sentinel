@@ -214,7 +214,45 @@ def page_auditor(s, eng, con, user):
                                key="a_download")
 
 
+# ------------------------------------------------------------------ data scientist
+def page_models(s, eng, con, user):
+    st.header("Models")
+    st.caption("A model is used only once its card is approved, its validation passed and its file hash matches. "
+               "Retraining makes a new candidate; the approved version stays in use.")
+    rows = _say(sv.model_status, s, user) or []
+    _table([{"Model": m["name"], "Approved": "yes" if m["approved"] else "no", "Validation": m["validation"],
+             "Why not usable": "; ".join(m["problems"]) or "-", "Hash": m["sha256"][:12]} for m in rows])
+    if rows:
+        pick = st.selectbox("Validation detail", [m["name"] for m in rows], key="m_pick")
+        m = next(x for x in rows if x["name"] == pick)
+        _table([{"Check": c["name"], "Value": c["value"], "Rule": c["rule"], "Passed": c["passed"]}
+                for c in m["checks"]])
+    fb = sv.feedback_volume(s, user)
+    st.subheader("Analyst feedback")
+    st.markdown(f"{fb['total']} decision(s) recorded" + (f", latest {fb['latest']}" if fb["latest"] else "") +
+                (": " + ", ".join(f"{k} {v}" for k, v in fb["by_decision"].items()) if fb["by_decision"] else "."))
+    if fb["by_day"]:
+        st.bar_chart(pd.Series(fb["by_day"], name="decisions"))
+    st.subheader("Drift")
+    if st.button("Run a drift check", key="m_drift"):
+        r = _say(sv.drift_check, eng, s, user)
+        if r:
+            (st.warning if r["status"] != "stable" else st.success)(f"Drift check: {r['status']}")
+            st.markdown(r["text"])
+    if sv.can(s, user, "models.retrain"):
+        st.subheader("Retrain")
+        kind = st.selectbox("Model", ["anomaly", "network", "names", "ranking"], key="m_kind")
+        if st.button("Build a new candidate and validate it", key="m_retrain"):
+            with st.spinner("Training and validating..."):
+                r = _say(sv.retrain, eng, s, user, kind)
+            if r:
+                st.success(f"Built {r['name']}: validation {r['validation']}. Its card ({r['card']}) needs the "
+                           "model owner's approval before it is used.")
+                st.markdown(r["text"])
+
+
 PAGES = {"queue.view": ("Alert queue", page_analyst),
+         "models.view": ("Models", page_models),
          "compliance.view": ("Compliance and audit", page_auditor),
          "proposals.view": ("Proposed changes", page_officer)}
 
