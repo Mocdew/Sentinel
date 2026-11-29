@@ -172,7 +172,7 @@ def page_officer(s, eng, con, user):
 def page_auditor(s, eng, con, user):
     st.header("Compliance and audit trail")
     st.caption("Read-only. Scores are the share of applicable records that passed each control check; "
-               "insufficient evidence counts as not passed.")
+               "insufficient evidence counts as not passed. Detection policies have no score: they raise red flags.")
     runs = _say(sv.runs_list, eng, s, user) or []
     if not runs:
         st.info("No runs loaded yet. Run `amlengine dashboard load`.")
@@ -184,7 +184,7 @@ def page_auditor(s, eng, con, user):
     with t1:
         rows = sv.compliance_by_policy(eng, s, user, run_id)
         _table([{"Policy": p["policy"], "Kind": p["kind"], "FATF": ", ".join(p["fatf"]),
-                 "Score %": p["score"] if p["score"] is not None else "n/a (detection)",
+                 "Score %": p["score"],
                  "Applicable": p["applicable"], "Passed": p["passed"], "Failed": p["failed"],
                  "Insufficient evidence": p["insufficient"]} for p in rows])
     with t2:

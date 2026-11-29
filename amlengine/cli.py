@@ -462,7 +462,7 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_watch)
 
     p = sub.add_parser("dashboard", help="the dashboard: load runs, manage sign-ins, start it")
-    p.add_argument("action", choices=["load", "serve", "users"])
+    p.add_argument("action", choices=["load", "serve", "users", "gate"])
     p.add_argument("rest", nargs="*", help="users: add NAME ROLE | remove NAME | list")
     p.add_argument("--config", type=Path, default=ROOT / "config" / "dashboard.yaml")
     p.add_argument("--port", type=int, default=8501)

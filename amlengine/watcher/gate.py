@@ -98,6 +98,7 @@ def _hrc_failures(data_dir: Path, profile_path: Path, policies_dir: Path, schema
 def run_gate(*, profile_path: Path, policies_dir: Path, schema_path: Path, watcher_path: Path,
              fixtures: Path = FIXTURES, work: Path | None = None) -> dict:
     tmp = Path(work) if work else Path(tempfile.mkdtemp(prefix="gate4-"))
+    tmp.mkdir(parents=True, exist_ok=True)
     profile = tmp / "profile.yaml"
     shutil.copy(profile_path, profile)
     cfg = WatcherConfig.load(watcher_path, state_dir=tmp / "watch", drafts_dir=tmp / "drafts")

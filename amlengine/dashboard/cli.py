@@ -29,9 +29,18 @@ def run(args) -> int:
     if args.action == "serve":
         app = Path(__file__).with_name("app.py")
         cmd = [sys.executable, "-m", "streamlit", "run", str(app), "--server.port", str(args.port),
-               "--server.address", "localhost", "--browser.gatherUsageStats", "false", "--", str(args.config)]
+               "--server.address", "localhost", "--server.headless", "true", "--browser.gatherUsageStats", "false", "--", str(args.config)]
         print("Starting the dashboard on http://localhost:%d (local only). Ctrl+C to stop." % args.port)
         return subprocess.call(cmd)
+    if args.action == "gate":
+        import getpass
+        from ..audit import AuditLog
+        from .gate import render_gate5, run_gate5
+        result = run_gate5(dashboard_config=args.config)
+        print(render_gate5(result))
+        AuditLog(s.audit_path).record("gate_check", getpass.getuser(), {
+            "gate": 5, "passed": result["passed"], "checks": {c["check"]: c["passed"] for c in result["checks"]}})
+        return 0 if result["passed"] else 1
     if args.action == "users":
         from .access import users_command
         return users_command(s, args.rest)

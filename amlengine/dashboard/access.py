@@ -129,6 +129,9 @@ def users_command(s: Settings, rest: list[str]) -> int:
             print(f"  {name:24} {u['role']:16} added {u.get('created', '-')}")
         return 0
     if rest[0] == "add" and len(rest) == 3:
+        if rest[2] not in s.roles:
+            print(f"Not added: unknown role {rest[2]}; roles: {', '.join(s.roles)}")
+            return 1
         pw = os.environ.get("SENTINEL_NEW_PASSWORD") or getpass.getpass(f"Password for {rest[1]}: ")
         if not os.environ.get("SENTINEL_NEW_PASSWORD") and getpass.getpass("Again: ") != pw:
             print("The passwords did not match.")

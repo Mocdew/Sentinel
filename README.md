@@ -4,7 +4,7 @@ Checks whether a bank's anti-money-laundering programme follows its own
 policies, using the FATF Recommendations as the baseline. Spec:
 [AML Policy Compliance Engine — Spec](https://claude.ai/artifact/QyQbjNsgm1NB1bbDxdZftT).
 
-## Status: phase 4 (regulatory watcher) built
+## Status: all five phases built
 
 | Phase | What | State |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ policies, using the FATF Recommendations as the baseline. Spec:
 | 2 | Rule engine, reports, audit trail | **Built; gate passed on draft policies** |
 | 3 | ML layer: anomaly, network, name matching, ranking, governance | **Built; Gate 3 passed as a test run (models not yet approved)** |
 | 4 | Regulatory watcher | **Built; Gate 4 passed on invented test sources (live sources not yet contacted)** |
-| 5 | Dashboard and bank readiness | Later |
+| 5 | Dashboard and bank readiness | **Built; Gate 5 passed (sign-in is a local demo; readiness pack in `docs/bank_readiness.md`)** |
 
 **Phase 1 gate:** policies reviewed, planted cases labelled.
 
@@ -50,6 +50,15 @@ policies, using the FATF Recommendations as the baseline. Spec:
 - [ ] First `watch run --live`, to confirm the FATF page addresses and layouts (they move after each plenary)
 - [ ] Replace the country lists entered from memory with approved proposals from the live sources
 
+**Phase 5 gate (Gate 5):** each role can do its job on the dashboard, and only its job (`amlengine dashboard gate`).
+
+- [x] 21 of 21 checks passed: signing in is required and a wrong password gets nothing; each of the four roles
+  sees only its own screen and completes its tasks through the real sign-in (analyst decides and escalates,
+  officer approves and rejects, auditor reads scores and exports evidence, data scientist retrains); 12
+  cross-role attempts are refused; every action and sign-in is in the audit log and the chain is intact; no
+  score or finding lacks reasons (3,248 items across every real run); Gates 2, 3 and 4 still pass
+- [ ] Replace the demo sign-in with the bank's single sign-on, and the remaining items in `docs/bank_readiness.md`
+
 Read the precision with care: in the synthetic data, ordinary customers never pay one another, so almost every structure the network detector finds is planted. In a bank, it would be much lower.
 
 ## What's here
@@ -68,6 +77,10 @@ Read the precision with care: in the synthetic data, ordinary customers never pa
 | `config/watcher.yaml` | Watcher sources, fetch limits and how obligation sentences map to profile settings |
 | `policies/drafts/` | Draft policies the watcher proposed and an officer accepted; not run until completed and moved |
 | `watch/` | Watcher state: saved copies of each source, proposals, run reports, reference lists (not kept in version control; real lists name real people) |
+| `amlengine/dashboard/` | Phase 5: the dashboard database, evidence connectors, role checks, sign-in and the Streamlit screens |
+| `config/dashboard.yaml` | Dashboard settings: database URL, users file, roles and what each may see and do |
+| `docs/bank_readiness.md` | What a bank deployment needs beyond the demo |
+| `dashboard/` | Dashboard database, users file and evidence packs (not kept in version control) |
 | `docs/models/` | A model card per model version, with its sign-off lines, plus `validation/` reports |
 | `models/` | Saved model files (not kept in version control; each file's hash is in its card and the audit log) |
 | `reports/<run>/` | Output of each assessment run: `report.md`, `findings.csv`, `results.json`, `evaluation.md` (not kept in version control) |
@@ -120,6 +133,16 @@ Phase 4 (install the watcher extra once: `uv pip install -p .venv/bin/python -e 
 .venv/bin/amlengine watch approve WP-0001 --by "A. Officer" --note "checked against the FATF statement"
 .venv/bin/amlengine watch reject WP-0002 --by "A. Officer" --note "not adopted locally"
 .venv/bin/amlengine watch gate                  # Gate 4, in a temporary folder; touches nothing real
+```
+
+Phase 5 (install the dashboard extra once: `uv pip install -p .venv/bin/python -e ".[dev,ml,watcher,dashboard]"`):
+
+```bash
+.venv/bin/amlengine dashboard load                         # copy new runs into the dashboard database
+.venv/bin/amlengine dashboard users add "A. Analyst" analyst   # asks for a password (12+ characters)
+.venv/bin/amlengine dashboard users list                   # roles: analyst, officer, auditor, data_scientist
+.venv/bin/amlengine dashboard serve                        # http://localhost:8501 (this computer only)
+.venv/bin/amlengine dashboard gate                         # Gate 5, in a temporary folder
 ```
 
 ## The synthetic dataset
@@ -184,6 +207,27 @@ The watcher drafts; a compliance officer decides. Nothing it finds is live until
    applies it as a new version: the profile gets a version number and a changelog entry (old file kept in
    `watch/history/`), a list gets a new version, a draft policy lands in `policies/drafts/`. Rejecting keeps the
    reason. Every check, alert, proposal and decision is in the audit log.
+
+## The dashboard (phase 5)
+
+One screen per role, as in the spec. The analyst's ranked queue is the main one.
+
+| Role | Sees | Does |
+| --- | --- | --- |
+| Compliance analyst | Ranked queue; each item's reasons, rule findings, ML flags, customer profile, accounts, transactions | True or false positive, escalate, note |
+| Compliance officer | Watcher proposals with source text and old and new values | Approve or reject, through the watcher's own checks |
+| Auditor | Compliance score per policy and per FATF Recommendation, trend across runs, audit trail with chain check | Read only; exports an evidence pack (outputs, audit entries, hashes) |
+| Data scientist | Model versions and why each may or may not be used, validation checks, analyst feedback volume, drift | Retrains, making a new candidate that still needs approval |
+
+- **Checks in the service layer.** Every action is checked against the role's permissions in
+  `config/dashboard.yaml`, not just hidden on screen, and written to the dashboard log and the audit log.
+- **Feedback.** Decisions on scenario items are recorded as the decision on their alerts, which is what the
+  ranking model retrains on. Decisions on rule and ML items are kept in the dashboard log.
+- **Sign-in (demo).** A local, git-ignored users file with salted scrypt hashes. Five failed attempts lock a
+  name for 15 minutes, and a session ends after 30 minutes idle. A bank replaces this with its single sign-on.
+- **Personal data.** Names, dates of birth and account numbers are masked for roles without
+  `sees_personal_data`, including customer names inside audit-log details.
+- **Database.** SQLite for the demo. PostgreSQL by changing `database_url`, since the code uses SQLAlchemy Core.
 
 ## Approving a model
 
