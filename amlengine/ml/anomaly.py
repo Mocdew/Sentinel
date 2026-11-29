@@ -158,7 +158,7 @@ def _own_usual(hist: pd.DataFrame, cid: str, d: date, feat: str, min_rows: int =
 
 
 def run(ds: Dataset, profile: Profile, cfg: Phase3Config, as_of: date, *, model: AnomalyModel | None = None,
-        split: str = "test") -> tuple[AnomalyModel, list[MLFlag], dict]:
+        split: str | None = "test") -> tuple[AnomalyModel, list[MLFlag], dict]:
     """Fit (unless a model is given), set the threshold on validation, flag the chosen window."""
     a = cfg.get("anomaly")
     f = customer_features(ds, profile, as_of)
@@ -170,7 +170,7 @@ def run(ds: Dataset, profile: Profile, cfg: Phase3Config, as_of: date, *, model:
         n_tx = sum(1 for t in ds.tables["transactions"] if lo <= t["timestamp"].date() <= hi)
         budget = int(a["alert_budget_per_1000_txns"] * n_tx / 1000)
         model.threshold = threshold_for_budget(val, val["score"].to_numpy(), budget, a["dedupe_days"])
-    rows = _window(f, cfg, split, as_of)
+    rows = f if split is None else _window(f, cfg, split, as_of)   # None: the whole history
     hit = dedupe(rows[rows["score"] >= model.threshold], a["dedupe_days"])
     reasons = explain(model, hit, f, a["reasons"]) if len(hit) else []
     flags = [MLFlag(f"ANOM/{r.customer_id}/{r.date.isoformat()}", "anomaly", "customers", r.customer_id, r.customer_id,

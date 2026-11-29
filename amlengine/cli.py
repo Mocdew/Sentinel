@@ -190,6 +190,13 @@ def cmd_ml(args) -> int:
         print("No runs found. Run `amlengine assess` first: ML flags are added to a run's report.")
         return 2
     try:
+        if args.model == "ranking":
+            out = pipeline.run_ranking(data_dir=args.data, run_dir=run_dir, profile_path=args.profile,
+                                       schema_path=args.schema, phase3_path=args.phase3, policies_dir=args.policies,
+                                       audit=args.audit, retrain=args.retrain, ibm_path=args.ibm)
+            print(out["text"])
+            print(f"Wrote the ranked queue, priorities and flags to {run_dir}")
+            return 0
         text = pipeline.run_model(args.model, data_dir=args.data, run_dir=run_dir, profile_path=args.profile,
                                   schema_path=args.schema, phase3_path=args.phase3, audit=args.audit,
                                   retrain=args.retrain, split=args.window)
@@ -267,13 +274,14 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("ml", help="train or run a phase 3 model; its flags go in a run's report")
     _common(p)
-    p.add_argument("model", choices=["anomaly", "network", "names"])
+    p.add_argument("model", choices=["anomaly", "network", "names", "ranking"])
     p.add_argument("--data", type=Path, default=DEFAULT_DATA)
     p.add_argument("--phase3", type=Path, default=DEFAULT_PHASE3)
     p.add_argument("--run", type=Path, help="run folder (default: the latest in reports/)")
     p.add_argument("--reports", type=Path, default=DEFAULT_REPORTS)
     p.add_argument("--window", choices=["validation", "test"], default="test")
     p.add_argument("--retrain", action="store_true", help="train a new version even if one exists")
+    p.add_argument("--ibm", type=Path, help="ranking: an IBM AML transactions file to benchmark on, if you have one")
     p.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)
     p.set_defaults(func=cmd_ml)
 

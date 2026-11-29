@@ -82,7 +82,7 @@ class Measure:
     alerts_per_1000: float | None
     alerts: int
     transactions: int
-    ml_only_recall: float | None = None
+    ml_only_recall: float | None = None   # for a candidate: share of the ML-only customers rules alone missed
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -104,3 +104,20 @@ def gate_check(candidate: Measure, baseline: Measure, targets: dict) -> dict:
     reduction = (1 - candidate.alerts_per_1000 / baseline.alerts_per_1000
                  if candidate.alerts_per_1000 is not None and baseline.alerts_per_1000 else None)
     return {"passed": all(c["passed"] for c in checks.values()), "checks": checks, "alert_reduction": reduction}
+
+
+def average_precision(scores, labels) -> float:
+    """Mean of the precision at each true item when items are taken in score order (ties together)."""
+    import numpy as np
+    scores, labels = np.asarray(scores, dtype=float), np.asarray(labels, dtype=float)
+    pos = labels.sum()
+    if pos == 0:
+        return 0.0
+    total, seen, hits = 0.0, 0, 0
+    for s in np.unique(scores)[::-1]:
+        m = scores == s
+        seen += m.sum()
+        new = labels[m].sum()
+        hits += new
+        total += new * hits / seen
+    return float(total / pos)

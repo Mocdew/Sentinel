@@ -67,13 +67,22 @@ def write_flags(run_dir: Path, source: str, flags: list[MLFlag], summary: dict |
         for f in every:
             w.writerow([f["flag_id"], f["source"], f["entity"], f["record_id"], f["customer_id"], f["date"],
                         f"{f['score']:.4f}", f"{f['threshold']:.4f}", f["model"], " | ".join(f["reasons"])])
-    report = run_dir / "report.md"
-    if report.exists():
-        text = report.read_text()
-        if SECTION in text:
-            text = text[: text.index(SECTION)].rstrip() + "\n"
-        report.write_text(text.rstrip() + "\n\n" + render_flags(every, summaries))
+    set_report_section(run_dir, SECTION, render_flags(every, summaries))
     return {"flags_json": meta_path, "flags_csv": run_dir / "ml_flags.csv"}
+
+
+def set_report_section(run_dir: Path, heading: str, body: str) -> None:
+    """Replace one '## ' section of report.md (or add it at the end), leaving every other section alone."""
+    report = Path(run_dir) / "report.md"
+    if not report.exists():
+        return
+    lines = report.read_text().rstrip().split("\n")
+    if heading in lines:
+        start = lines.index(heading)
+        end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+        lines = lines[:start] + lines[end:]
+    text = "\n".join(lines).rstrip() + "\n\n" + body.rstrip() + "\n"
+    report.write_text(text)
 
 
 def render_flags(flags: list[dict], summaries: dict, per_source: int = 25) -> str:

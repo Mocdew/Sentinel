@@ -108,3 +108,24 @@ names:
     same_year_other_day: -0.10
     same_country: 0.02
     different_country: -0.05   # weak evidence: listed people often live outside the listed country
+
+# 3.5 A. Priority for every rule finding and ML flag: a transparent sum, shown
+# next to each item. A missed sanctions screen (critical) on a high-risk
+# customer goes to the top.
+priority:
+  weights: {severity: 0.5, customer_risk: 0.3, anomaly: 0.2}
+  severity_points: {critical: 1.0, high: 0.75, medium: 0.5, low: 0.25}
+  risk_points: {high: 1.0, medium: 0.5, low: 0.2, missing: 0.6}   # no rating on file is treated as fairly risky
+  flag_severity: {name_match: critical, network: high, anomaly: medium}
+
+# 3.5 B. Alert ranking: LightGBM on analyst decisions from the alert history.
+# Trained on the train window, tuned and calibrated on validation, reported on test.
+ranking:
+  seed: 42
+  grid:                        # tried on validation; the best average precision wins
+    num_leaves: [7, 15]
+    n_estimators: [150, 400]
+    learning_rate: [0.03, 0.08]
+  min_child_samples: 20
+  lookback_days: 30            # network, wire-name and rule signals from the 30 days before an alert
+  reasons: 3

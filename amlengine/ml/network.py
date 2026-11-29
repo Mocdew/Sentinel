@@ -218,7 +218,7 @@ def config_version(cfg: Phase3Config) -> dict:
 
 
 def _fmt_acct(g, a):
-    return a if g.nodes[a].get("kind") == "account" else a.split(":", 1)[1]
+    return a.split(":", 1)[1] if ":" in a and g.nodes[a].get("kind") != "account" else a
 
 
 def detect(ds: Dataset, cfg: Phase3Config) -> list[dict]:
@@ -289,8 +289,12 @@ def detect(ds: Dataset, cfg: Phase3Config) -> list[dict]:
             continue
         accts = sorted(comp)
         last = max(e.ts for a in accts for e in _edges(g, a))
-        shared = {v for a in accts for _, v in g.out_edges(a)} & {u for a in accts for u, _ in g.in_edges(a)} | \
-                 {v for a in accts for _, v in g.out_edges(a) if sum(1 for b in accts if g.has_edge(b, v)) > 1}
+        touch = defaultdict(set)   # counterparty -> cluster accounts that dealt with it
+        for a in accts:
+            for x in set(g.successors(a)) | set(g.predecessors(a)):
+                if g.nodes[x].get("kind") in ("account", "external"):
+                    touch[x].add(a)
+        shared = {x for x, who in touch.items() if len(who) >= 2}
         reasons = [f"{len(accts)} new accounts ({', '.join(accts[:6])}{' ...' if len(accts) > 6 else ''}) "
                    f"are linked through counterparties they share",
                    f"Shared counterparties: {', '.join(sorted(_fmt_acct(g, x) for x in shared)[:4]) or 'see the accounts'}"]
@@ -329,3 +333,15 @@ def run(ds: Dataset, cfg: Phase3Config, as_of: date, split: str = "test"):
             for c in s["customers"]:
                 best[c] = max(best.get(c, 0.0), s["score"])
     return flags, structures, best, v
+
+
+def detect_on_transactions(transactions: list[dict], cfg: Phase3Config) -> list[dict]:
+    """Run the detectors on bare transactions (e.g. the IBM benchmark): accounts made up from the payments."""
+    from types import SimpleNamespace
+    first = {}
+    for t in transactions:
+        first[t["account_id"]] = min(first.get(t["account_id"], t["timestamp"]), t["timestamp"])
+    accounts = [{"account_id": a, "customer_id": a, "opened_date": ts.date()} for a, ts in first.items()]
+    customers = [{"customer_id": a, "household_id": None} for a in first]
+    ds = SimpleNamespace(tables={"accounts": accounts, "customers": customers, "transactions": transactions})
+    return detect(ds, cfg)
