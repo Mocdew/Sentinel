@@ -1,277 +1,260 @@
-# AML Policy Compliance Engine
+# Sentinel
 
-Checks whether a bank's anti-money-laundering programme follows its own
-policies, using the FATF Recommendations as the baseline. Spec:
-[AML Policy Compliance Engine — Spec](https://claude.ai/artifact/QyQbjNsgm1NB1bbDxdZftT).
+**An AML policy compliance engine.** Sentinel checks whether a bank's anti-money-laundering
+programme follows its own policies, finds suspicious activity the rules miss, ranks what
+analysts should look at first, and watches regulators for changes. The baseline is the
+FATF Recommendations.
 
-## Status: all five phases built
+Spec: [AML Policy Compliance Engine — Spec](https://claude.ai/artifact/QyQbjNsgm1NB1bbDxdZftT)
 
-| Phase | What | State |
+Three principles run through the whole system:
+
+- **Rules decide, ML assists.** Pass or fail always comes from a policy rule. Models only flag and rank.
+- **Every result explains itself.** Each finding, flag and score carries plain-English reasons.
+- **People approve every change.** No policy change, case closure or report filing happens automatically,
+  and every run, decision and approval goes into a tamper-evident audit log.
+
+Everything runs on synthetic data. Every name, account number and sanctions entry in this repository is invented.
+
+---
+
+## Status
+
+All five phases are built, and each phase's gate passes on synthetic data. It is **not yet production-ready**:
+the policies and models are still waiting for sign-off, and the sign-in is a local demo.
+
+| Phase | What it adds | Gate result |
 | --- | --- | --- |
-| 1 | Policies, country profile, data model, synthetic data with planted cases | **Built; awaiting policy review** |
-| 2 | Rule engine, reports, audit trail | **Built; gate passed on draft policies** |
-| 3 | ML layer: anomaly, network, name matching, ranking, governance | **Built; Gate 3 passed as a test run (models not yet approved)** |
-| 4 | Regulatory watcher | **Built; Gate 4 passed on invented test sources (live sources not yet contacted)** |
-| 5 | Dashboard and bank readiness | **Built; Gate 5 passed (sign-in is a local demo; readiness pack in `docs/bank_readiness.md`)** |
+| 1. Foundations | 12 FATF-based policies, country profile, data model, synthetic data with planted cases | 220 planted cases labelled and checked. **Policies: 0 of 12 signed off** |
+| 2. Rule engine | Policy checks, reports, hash-chained audit log | **Passed:** 99 of 99 planted breaches caught, 0 unexpected, 0 without a reason |
+| 3. ML layer | Anomaly detection, network analysis, sanctions name matching, alert ranking, model governance | **Passed as a test run:** 51% fewer alerts, recall from 38% to 94%. **Models not yet approved** |
+| 4. Regulatory watcher | Monitors FATF and UN sources and proposes changes for an officer to approve | **Passed:** 27 of 27 checks on invented test sources. **Live sources not yet contacted** |
+| 5. Dashboard | One screen per role, sign-in, role checks, evidence export, bank-readiness pack | **Passed:** 21 of 21 checks, and Gates 2 to 4 still pass |
 
-**Phase 1 gate:** policies reviewed, planted cases labelled.
+226 tests pass (`.venv/bin/python -m pytest -q`).
 
-- [x] Planted cases labelled: the original 46 labels cover all 12 policies plus 3 ML-only patterns (phase 3 adds more; 220 in all); tests confirm every label matches the data exactly
-- [ ] Policies reviewed: 0 of 12 signed off (see `docs/policy_catalogue.md`)
+### Gate 3 in numbers
 
-**Phase 2 gate:** every planted breach caught, every finding explained.
+Held-out test window, 13 to 27 Nov 2026. The unit is the customer.
 
-- [x] All planted breaches and data gaps caught (99 of 99 on the phase 3 dataset; 45 of 45 before it), 0 missed, 0 unexpected findings, 0 findings without a reason (also checked on 3 more random datasets in the tests)
-- [ ] Repeat on signed-off policies once phase 1 review is done
-
-**Phase 3 gate (Gate 3):** fewer alerts than rules alone at the same catch rate, on the held-out test window (13 to 27 Nov 2026).
-
-| Test window | Rules alone | Rules + ML | Target |
+| | Rules alone | Rules + ML | Target |
 | --- | ---: | ---: | --- |
 | Recall on suspicious customers | 38.3% (36 of 94) | 93.6% (88 of 94) | at least rules alone |
 | Alerts per 1,000 transactions | 17.84 | 8.74 (51% fewer) | at least 30% fewer |
-| ML-only patterns rules miss, caught | 0 of 58 | 55 of 58 (94.8%) | at least 70% |
-| Precision | 20.4% | 97.0% | reported |
-| Decoys wrongly alerted | 9 of 14 | 2 of 14 | reported |
+| Patterns only ML can see, caught | 0 of 58 | 55 of 58 | at least 70% |
+| Precision | 20.4% | 97.0% | reported only |
+| Decoys wrongly alerted | 9 of 14 | 2 of 14 | reported only |
 
-- [x] Gate 3 passed on synthetic data, as a **test run**: the four models are candidates (no one has approved them yet) and the policies are drafts
-- [ ] Approve the four model versions in their cards (`docs/models/`), then rerun with approved models only
-- [ ] Repeat on the IBM benchmark once its licence is checked (network detection only; the IBM data has no alerts or KYC)
+The precision is flattering. Ordinary synthetic customers never pay one another, so almost every
+payment pattern the network detector finds was planted. In a bank's data it would be much lower.
 
-**Phase 4 gate (Gate 4):** a planted change on a test source produces the correct proposal, end to end
-(`amlengine watch gate`).
+---
 
-- [x] 27 of 27 checks passed: each of the 8 planted changes (a country added and removed, a monitoring-list
-  change, a UN entry added, removed and amended, a new retention period in a publication, a publication that
-  matches no policy) gives exactly the right proposal and nothing else; approvals become new versions and the
-  next run uses them (a customer in the newly listed country fails HRC-01); the rejected change stays out;
-  unchanged sources propose nothing; a broken page raises an alert; no check changes anything by itself;
-  the audit chain is intact
-- [ ] First `watch run --live`, to confirm the FATF page addresses and layouts (they move after each plenary)
-- [ ] Replace the country lists entered from memory with approved proposals from the live sources
+## Quick start
 
-**Phase 5 gate (Gate 5):** each role can do its job on the dashboard, and only its job (`amlengine dashboard gate`).
+Needs Python 3.11+ and [uv](https://docs.astral.sh/uv/).
 
-- [x] 21 of 21 checks passed: signing in is required and a wrong password gets nothing; each of the four roles
-  sees only its own screen and completes its tasks through the real sign-in (analyst decides and escalates,
-  officer approves and rejects, auditor reads scores and exports evidence, data scientist retrains); 12
-  cross-role attempts are refused; every action and sign-in is in the audit log and the chain is intact; no
-  score or finding lacks reasons (3,248 items across every real run); Gates 2, 3 and 4 still pass
-- [ ] Replace the demo sign-in with the bank's single sign-on, and the remaining items in `docs/bank_readiness.md`
+```bash
+uv venv -p 3.12 .venv
+uv pip install -p .venv/bin/python -e ".[dev,ml,watcher,dashboard]"   # macOS: lightgbm may need `brew install libomp`
 
-Read the precision with care: in the synthetic data, ordinary customers never pay one another, so almost every structure the network detector finds is planted. In a bank, it would be much lower.
+.venv/bin/amlengine validate                    # check the 12 policy files
+.venv/bin/amlengine assess --include-drafts     # run every policy over the synthetic data (a test run)
+.venv/bin/amlengine evaluate                    # compare the run with the planted cases (Gate 2)
 
-## What's here
+.venv/bin/amlengine dashboard load              # copy runs into the dashboard database
+.venv/bin/amlengine dashboard users add "Your Name" analyst   # asks for a password (12+ characters)
+.venv/bin/amlengine dashboard serve             # http://localhost:8501, on this computer only
+```
 
-| Path | What it is |
+The extras are optional. The rule engine needs only the base install. `ml`, `watcher` and `dashboard`
+add the Phase 3, 4 and 5 parts.
+
+---
+
+## How it works
+
+```
+ policies/*.yaml ──┐                                   ┌── report.md, findings.csv, results.json
+ profiles/*.yaml ──┼──► rule engine ──► findings ──┐   │
+ data (7 tables) ──┘                               ├──►├── ranked alert queue (ML) ──► dashboard
+                       ML models ────► flags ──────┘   └── audit log (hash-chained)
+ FATF / UN sources ──► watcher ──► proposals ──► officer approves ──► new profile / list / policy version
+```
+
+### 1. Policies and the country profile
+
+Each policy is a YAML file tied to a FATF Recommendation, with one or more checks written as rules over
+the data model (`docs/policy_format.md`). Policies never hard-code numbers: they refer to settings in the
+country profile (`profiles/fatf_baseline.yaml`), and each setting is marked as coming from FATF, the
+country or the bank. Adopting a country's rules means copying the profile and changing the country and
+bank values.
+
+| Area | Policies |
 | --- | --- |
-| `policies/` | The 12 AML policies, one YAML file each, every one tied to a FATF Recommendation |
-| `profiles/fatf_baseline.yaml` | Country profile: FATF numbers, plus placeholders for what countries and banks set |
-| `schema/data_model.yaml` | The data the engine checks: 7 tables, their fields, links, and derived features |
-| `docs/policy_format.md` | How a policy file works, for reviewers |
-| `docs/policy_catalogue.md` | Generated review pack: every policy in plain English with sign-off lines |
-| `amlengine/` | Python package: policy checker, catalogue, data generator, rule engine, reports, audit log |
-| `amlengine/ml/` | Phase 3: anomaly detection, network analysis, name matching, ranking, governance; ML flags are their own output type |
-| `config/phase3.yaml` | Phase 3 settings in one place: time split, measurement rules, Gate 3 targets, every model setting |
-| `amlengine/watcher/` | Phase 4: source fetching, readers, change detection, proposals, approval, Gate 4 |
-| `config/watcher.yaml` | Watcher sources, fetch limits and how obligation sentences map to profile settings |
-| `policies/drafts/` | Draft policies the watcher proposed and an officer accepted; not run until completed and moved |
-| `watch/` | Watcher state: saved copies of each source, proposals, run reports, reference lists (not kept in version control; real lists name real people) |
-| `amlengine/dashboard/` | Phase 5: the dashboard database, evidence connectors, role checks, sign-in and the Streamlit screens |
-| `config/dashboard.yaml` | Dashboard settings: database URL, users file, roles and what each may see and do |
-| `docs/bank_readiness.md` | What a bank deployment needs beyond the demo |
-| `dashboard/` | Dashboard database, users file and evidence packs (not kept in version control) |
-| `docs/models/` | A model card per model version, with its sign-off lines, plus `validation/` reports |
-| `models/` | Saved model files (not kept in version control; each file's hash is in its card and the audit log) |
-| `reports/<run>/` | Output of each assessment run: `report.md`, `findings.csv`, `results.json`, `evaluation.md` (not kept in version control) |
-| `audit/audit_log.jsonl` | Tamper-evident log of every run and gate check (not kept in version control) |
-| `tests/` | Tests, including independent checks that the labels match the data |
-| `data/synthetic/` | Generated dataset (seed 42, kept in version control; regenerate any time). `labels/alert_truth.csv` holds the real answer behind each alert, kept out of `alerts.csv` |
+| Customer due diligence | CDD-01 to CDD-04, PEP-01, HRC-01 |
+| Sanctions and wires | SAN-01, WIR-01 |
+| Monitoring | TM-01, TM-02 |
+| Reporting and records | STR-01, REC-01 |
 
-## Commands
+`docs/policy_catalogue.md` is the review pack: every policy in plain English, with sign-off lines.
 
-Set up once (needs Python 3.11+ and [uv](https://docs.astral.sh/uv/)):
+### 2. The rule engine
 
-```bash
-uv venv -p 3.12 .venv && uv pip install -p .venv/bin/python -e ".[dev]"
-```
+For each policy check, every record gets **pass**, **fail**, **insufficient evidence** or **not applicable**.
+A failed `control` check is a **breach**; a failed `detection` check is a **red flag**. Each finding carries
+the message, the reasons, the fix and the evidence values. Every run writes a report and adds an entry
+to `audit/audit_log.jsonl`, with the hashes of every input and output file. Each entry holds the hash of
+the one before, so any edit to the log shows up in `amlengine audit-verify`.
 
-```bash
-.venv/bin/amlengine validate          # check all policy files
-.venv/bin/amlengine catalogue         # regenerate docs/policy_catalogue.md
-.venv/bin/amlengine generate --as-of 2026-11-28   # build data/synthetic/
-.venv/bin/amlengine check-data        # check the dataset and labels
-.venv/bin/amlengine assess --include-drafts   # run all policies (drafts included: a test run)
-.venv/bin/amlengine evaluate          # phase 2 gate: compare the latest run with the planted labels
-.venv/bin/amlengine audit-verify      # confirm the audit log hasn't been altered
-.venv/bin/python -m pytest -q         # run the tests
-```
+Only signed-off (`active`) policies run by default. `--include-drafts` also runs drafts and stamps the
+report as a test.
 
-Phase 3 (install the ML extra once: `uv pip install -p .venv/bin/python -e ".[dev,ml]"`; on macOS lightgbm may need `brew install libomp`):
+### 3. The ML layer
 
-```bash
-.venv/bin/amlengine baseline                       # rules alone on the test window -> reports/baseline.json
-.venv/bin/amlengine models build anomaly           # build a candidate version and validate it (also: network, names, ranking)
-.venv/bin/amlengine models list                    # versions and whether each is approved
-.venv/bin/amlengine models validate                # re-run every latest version on the test window
-.venv/bin/amlengine assess --include-drafts --ml   # rules + approved models; refuses unapproved models
-.venv/bin/amlengine assess --include-drafts --ml --include-candidate-models   # the same as a test run
-.venv/bin/amlengine evaluate                       # phase 2 gate, and Gate 3 when the run used --ml
-.venv/bin/amlengine models drift                   # population stability and alert volume: "review needed"?
-.venv/bin/amlengine feedback AL00123 true_positive --note "confirmed"   # analyst decision, for retraining
-.venv/bin/amlengine models retrain ranking         # a new candidate; the approved version stays in use
-.venv/bin/amlengine benchmark-load --path HI-Small_Trans.csv           # IBM data, if you have a copy
-```
+Everything is split by time: days 1 to 60 train, 61 to 75 validation, 76 to 90 test (`config/phase3.yaml`).
 
-Phase 4 (install the watcher extra once: `uv pip install -p .venv/bin/python -e ".[dev,watcher]"`):
+| Model | What it finds | How |
+| --- | --- | --- |
+| Anomaly detection | Customers behaving unlike others in their segment | Isolation Forest on behaviour features, with SHAP reasons |
+| Network analysis | Mule rings, circular flows, linked new accounts | Time-ordered payment cycles, fan-in hubs and clusters |
+| Sanctions name matching | Spelling variants, transliterations, reordered names | Fuzzy and phonetic matching, adjusted by date of birth and country |
+| Alert ranking | Which alerts are likely to be real | LightGBM trained on analyst decisions, using only what was known at the time |
 
-```bash
-.venv/bin/amlengine watch run --offline tests/fixtures/watcher/v1   # check local copies of the sources
-.venv/bin/amlengine watch run --live            # fetch the official sources (robots.txt respected, rate limited)
-.venv/bin/amlengine watch list                  # proposals waiting for a decision (--all for decided ones)
-.venv/bin/amlengine watch show WP-0001          # old value, new value, source text, link, saved copy
-.venv/bin/amlengine watch approve WP-0001 --by "A. Officer" --note "checked against the FATF statement"
-.venv/bin/amlengine watch reject WP-0002 --by "A. Officer" --note "not adopted locally"
-.venv/bin/amlengine watch gate                  # Gate 4, in a temporary folder; touches nothing real
-```
+**Governance.** Each model version has a card and a validation report in `docs/models/`. It is used only
+after its card is approved, its validation has passed and its file hash matches. Drift checks, analyst
+feedback and retraining all produce a new candidate version and never replace an approved one.
 
-Phase 5 (install the dashboard extra once: `uv pip install -p .venv/bin/python -e ".[dev,ml,watcher,dashboard]"`):
+### 4. The regulatory watcher
 
-```bash
-.venv/bin/amlengine dashboard load                         # copy new runs into the dashboard database
-.venv/bin/amlengine dashboard users add "A. Analyst" analyst   # asks for a password (12+ characters)
-.venv/bin/amlengine dashboard users list                   # roles: analyst, officer, auditor, data_scientist
-.venv/bin/amlengine dashboard serve                        # http://localhost:8501 (this computer only)
-.venv/bin/amlengine dashboard gate                         # Gate 5, in a temporary folder
-```
+Sources (`config/watcher.yaml`): FATF high-risk jurisdictions, FATF increased monitoring, the UN
+Security Council consolidated list, and FATF publications.
 
-## The synthetic dataset
+1. **Fetch** over https only, respecting robots.txt, waiting between requests and capping the size.
+2. **Compare** with the last good copy. If nothing changed, log it and stop.
+3. **Read.** If a page's layout has changed, raise an alert rather than reporting "no change".
+4. **Propose** each change against what is live: the old value, the new value, the source text and
+   the policies affected. Sentences with numbers ("within 14 days") are matched to settings by fixed
+   text patterns, with no language model. An obligation that matches no policy becomes a draft-policy proposal.
+5. **Decide.** An officer approves or rejects with their name and a reason. An approval creates a new
+   version and keeps the old one.
 
-`generate` builds about 650 customers, 750 accounts and 45,000 transactions over
-90 days, plus alerts, cases, a fictitious sanctions list and record stores.
-The background population passes every policy; problems are then planted on
-fresh customers and listed in `labels/planted_cases.csv`:
-
-- `record_ids`: the exact records each check should fail (or flag)
-- `expected_outcome`: `fail`, `insufficient_evidence` (data missing), or `detect` (ML-only patterns)
-
-IDs are shuffled so planted records can't be spotted by their number. Every
-name, account number and sanctions entry is invented.
-
-## How a run works
-
-1. Load the dataset and check it against the data model.
-2. Compute derived features (24-hour totals, structuring counts, pass-through ratios, days to decision or report).
-3. Run each check of each selected policy over its table. Each record gets **pass**, **fail**, **insufficient evidence** or **not applicable**.
-4. Write the report. Failures of `control` policies are **breaches**; failures of `detection` policies are **red flags** for investigation. Every finding carries the policy's message, the plain-English reasons, the fix and the evidence values.
-5. Add an entry to the audit log with the hashes of every input file (data, policies, profile) and output file.
-
-By default only signed-off (`active`) policies run. `--include-drafts` runs drafts too and stamps the report as a test.
-
-## The ML layer (phase 3)
-
-Rules decide pass or fail; ML only flags and ranks, and every score carries its reasons.
-
-- **Time split.** Days 1-60 train, 61-75 validation, 76-90 test (`config/phase3.yaml`). Models learn from the
-  past, thresholds are set on validation, results are reported on test. No random splits.
-- **Measurement.** The unit is the customer: a suspicious customer is caught if an alert or flag lands on
-  them inside the window. One alert per customer, per source, per day.
-- **Anomaly detection.** Isolation Forest per segment on behaviour features (`amlengine/behaviour.py`,
-  documented under `behaviour_features` in the data model); threshold from an alert budget.
-- **Network analysis.** Time-ordered payment cycles, fan-in hubs fed by new or pass-through accounts, and
-  clusters of linked new accounts; each flag lists the accounts in order.
-- **Sanctions name matching.** Clean-up, a transliteration skeleton and fuzzy scoring against names and aliases,
-  adjusted by date of birth and country; tuned for recall first. It never sets SAN-01's result.
-- **Priority and ranking.** A transparent priority for every finding and flag; a LightGBM ranker trained on
-  analyst decisions orders the queue, with SHAP reasons, using only what was known when each item was raised.
-- **Governance.** Model cards, validation against agreed pass marks and the previous version, approval in the
-  card, drift checks, analyst feedback and retraining that never replaces an approved model.
-
-## The regulatory watcher (phase 4)
-
-The watcher drafts; a compliance officer decides. Nothing it finds is live until `watch approve`.
-
-1. **Fetch** each source in `config/watcher.yaml`: FATF call for action, FATF increased monitoring, the UN
-   consolidated list (its official XML download) and FATF publications. Live runs fetch https only, respect
-   robots.txt, wait between requests to a host, send a generic client name and cap the size.
-2. **Compare** with the last good saved copy. Same hash: log "unchanged" and stop.
-3. **Read** it. A page whose layout changed raises an alert (`watch run` exits 1); the copy is kept aside and
-   never becomes the baseline.
-4. **Propose** one change at a time, compared with what is live: country lists against the profile setting
-   they feed, the UN list against the live reference list, publications against the last copy. Obligation
-   sentences with numbers ("within 14 days", "at least five years") are matched to settings by fixed word
-   patterns and units, with no language model. An obligation that matches nothing becomes a draft-new-policy
-   proposal. The same change is never proposed twice, a rejected one is not proposed again, and a change the
-   source drops is withdrawn.
-5. **Decide.** Approving needs a named officer and a note, re-checks the proposal against what is live, and
-   applies it as a new version: the profile gets a version number and a changelog entry (old file kept in
-   `watch/history/`), a list gets a new version, a draft policy lands in `policies/drafts/`. Rejecting keeps the
-   reason. Every check, alert, proposal and decision is in the audit log.
-
-## The dashboard (phase 5)
-
-One screen per role, as in the spec. The analyst's ranked queue is the main one.
+### 5. The dashboard
 
 | Role | Sees | Does |
 | --- | --- | --- |
-| Compliance analyst | Ranked queue; each item's reasons, rule findings, ML flags, customer profile, accounts, transactions | True or false positive, escalate, note |
-| Compliance officer | Watcher proposals with source text and old and new values | Approve or reject, through the watcher's own checks |
-| Auditor | Compliance score per policy and per FATF Recommendation, trend across runs, audit trail with chain check | Read only; exports an evidence pack (outputs, audit entries, hashes) |
-| Data scientist | Model versions and why each may or may not be used, validation checks, analyst feedback volume, drift | Retrains, making a new candidate that still needs approval |
+| Compliance analyst | Ranked alert queue; each item's reasons, findings, flags, customer, accounts, transactions | True or false positive, escalate, add notes |
+| Compliance officer | Watcher proposals with source text and old and new values | Approve or reject |
+| Auditor | Compliance score per policy and per FATF Recommendation, trend across runs, audit trail | Read only; exports evidence packs |
+| Data scientist | Model versions, validation, drift, analyst feedback volume | Retrains (makes a candidate that still needs approval) |
 
-- **Checks in the service layer.** Every action is checked against the role's permissions in
-  `config/dashboard.yaml`, not just hidden on screen, and written to the dashboard log and the audit log.
-- **Feedback.** Decisions on scenario items are recorded as the decision on their alerts, which is what the
-  ranking model retrains on. Decisions on rule and ML items are kept in the dashboard log.
-- **Sign-in (demo).** A local, git-ignored users file with salted scrypt hashes. Five failed attempts lock a
-  name for 15 minutes, and a session ends after 30 minutes idle. A bank replaces this with its single sign-on.
-- **Personal data.** Names, dates of birth and account numbers are masked for roles without
-  `sees_personal_data`, including customer names inside audit-log details.
-- **Database.** SQLite for the demo. PostgreSQL by changing `database_url`, since the code uses SQLAlchemy Core.
+Permissions are enforced in the service layer, not just by hiding buttons, and every action goes into the
+audit log. Names, dates of birth and account numbers are masked for roles that don't need them.
 
-## Approving a model
+The sign-in is a demo. Users are kept in a local, git-ignored file with salted password hashes. Five
+failed attempts lock a name for 15 minutes, and a session ends after 30 minutes idle. A bank would use its
+own single sign-on. The database is SQLite, and switching to PostgreSQL means changing `database_url`.
 
-The model owner reads the version's card in `docs/models/` and its validation report, then sets
-`status: approved`, `approved_by` and `approved_on` in the card's header. `assess --ml` refuses a version
-whose card isn't approved, whose validation didn't pass, or whose hash doesn't match the model file.
+---
 
-## Assumptions still to confirm
+## Commands
 
-- **Gate 3 target:** the same recall as rules alone with at least 30% fewer alerts, and at least 70% of the
-  ML-only patterns rules miss (`gate` in `config/phase3.yaml`).
-- **IBM licence:** the IBM data is used only if its licence allows a portfolio project.
-- **Label source:** the ranking model learns from a synthetic alert history (analyst decisions about 5%
-  wrong); a bank's real decisions would replace it.
+| Task | Command |
+| --- | --- |
+| Check policies | `amlengine validate` |
+| Write the policy review pack | `amlengine catalogue` |
+| Generate synthetic data | `amlengine generate --as-of 2026-11-28` |
+| Check data and labels | `amlengine check-data` |
+| Run the policies | `amlengine assess --include-drafts` (add `--ml` for the models) |
+| Run Gate 2, and Gate 3 if the run used ML | `amlengine evaluate` |
+| Verify the audit log | `amlengine audit-verify` |
+| Rules-alone baseline | `amlengine baseline` |
+| Build, list, validate or retrain models | `amlengine models build anomaly`, `models list`, `models validate`, `models retrain ranking` |
+| Check for drift | `amlengine models drift` |
+| Record an analyst decision | `amlengine feedback AL00123 true_positive --note "confirmed"` |
+| Check the regulators' sources | `amlengine watch run --offline <dir>` or `watch run --live` |
+| Review a proposal | `amlengine watch list`, `watch show WP-0001` |
+| Decide on a proposal | `amlengine watch approve WP-0001 --by "Name" --note "reason"` (or `reject`) |
+| Run Gate 4 | `amlengine watch gate` |
+| Load the dashboard database | `amlengine dashboard load` |
+| Manage sign-ins | `amlengine dashboard users add NAME ROLE`, `users list`, `users remove NAME` |
+| Start the dashboard | `amlengine dashboard serve` |
+| Run Gate 5 | `amlengine dashboard gate` |
+| Load the IBM benchmark | `amlengine benchmark-load --path HI-Small_Trans.csv` |
 
-- **Watcher, no language model:** obligation sentences are read by fixed text patterns. Whether a bank would
-  allow a language model to help read regulations is still an open question in the spec.
-- **Watcher, live sources:** the gate used invented local copies only. The first live run is to be agreed
-  before it happens.
+Run every command as `.venv/bin/amlengine`. The gate commands work in a temporary folder and change nothing real.
 
-## Signing off a policy
+---
 
-The policy owner reads it in `docs/policy_catalogue.md`, then in the policy's
-YAML file sets `review.reviewed_by`, `review.reviewed_on` and `status: active`.
-`amlengine validate` refuses an active policy with no reviewer.
+## Synthetic data
 
-## Outside benchmark: IBM AML dataset
+`amlengine generate` (seed 42) builds 1,713 customers, 1,951 accounts, 112,566 transactions over 90 days,
+1,770 alerts with analyst decisions, cases, a fictitious sanctions list and record stores. The background
+population passes every policy. Problems are planted on top of it and listed in `labels/planted_cases.csv`:
 
-`amlengine benchmark-load --path <file>` reads a copy of IBM's *Transactions
-for Anti Money Laundering* dataset (published on Kaggle) and maps it onto our
-transaction schema, keeping its laundering label. The project never downloads
-it, and every command skips it cleanly when the file isn't there.
+- 220 labelled cases in all:
+  - 135 suspicious patterns: policy breaches, mule rings, circular flows, sanctions name variants,
+    structuring and pass-through
+  - 39 control gaps
+  - 46 decoys that look suspicious but aren't, such as payroll, family transfers, seasonal cash or a
+    namesake, used to measure false alarms (14 of them fall in the test window)
+- `labels/alert_truth.csv`: the real answer behind each historical alert, kept out of `alerts.csv`
 
-**Licence: still to check.** We use the IBM data only if its licence allows a
-portfolio project. Check the licence on the dataset's Kaggle page before using
-or publishing any results on it.
+IDs are shuffled so planted records can't be spotted by their number. An outside benchmark,
+`amlengine benchmark-load`, reads IBM's *Transactions for Anti Money Laundering* dataset if you supply a
+copy. The project never downloads it.
 
-## Known placeholders
+---
 
-- The FATF high-risk country list (`KP, IR, MM`) was entered from memory and
-  the increased-monitoring list is empty; a first live watcher run proposes the
-  current lists for an officer to approve.
-- The watcher's FATF page addresses and section headings in `config/watcher.yaml`
-  are to confirm on the first live run; the UN list address is the UN's official XML download.
-- The test sources in `tests/fixtures/watcher/` are invented, not the real FATF or UN lists.
-- Reporting deadline, KYC refresh cycles, structuring and pass-through settings
-  are illustrative and marked `set_by: country` or `bank`.
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `policies/` | The 12 policies; `policies/drafts/` holds watcher drafts, which the engine doesn't run |
+| `profiles/fatf_baseline.yaml` | Country profile, with a version number and changelog |
+| `schema/data_model.yaml` | The 7 tables, their fields, links and derived features |
+| `config/` | `phase3.yaml` (models, split, Gate 3), `watcher.yaml` (sources), `dashboard.yaml` (database, roles) |
+| `amlengine/` | The package: rule engine, reports, audit log, generator, CLI |
+| `amlengine/ml/` | Anomaly, network, names, ranking, governance |
+| `amlengine/watcher/` | Fetching, readers, change detection, proposals, approval, Gate 4 |
+| `amlengine/dashboard/` | Database, connectors, services and role checks, sign-in, screens, Gate 5 |
+| `docs/` | Policy format, policy catalogue, model cards, `bank_readiness.md` |
+| `data/synthetic/` | The seed-42 dataset with its labels |
+| `tests/` | 226 tests; `tests/fixtures/watcher/` holds invented copies of the watcher's sources |
+
+These folders are not kept in version control:
+
+| Folder | Contents |
+| --- | --- |
+| `reports/` | Run outputs |
+| `audit/` | The audit log |
+| `models/` | Model files |
+| `watch/` | Watcher state; real sanctions lists name real people, so they stay out of version control |
+| `dashboard/` | Dashboard database, users file and evidence packs |
+
+---
+
+## Sign-offs and open items
+
+The full list, with who does what, is in [`docs/bank_readiness.md`](docs/bank_readiness.md). In short:
+
+- [ ] **Policies.** Each owner reviews their policy in `docs/policy_catalogue.md`, then sets `review.reviewed_by`,
+      `review.reviewed_on` and `status: active` in the file. Rerun Gate 2 afterwards.
+- [ ] **Models.** Each owner reads the card and validation report in `docs/models/`, then sets `status: approved`,
+      `approved_by` and `approved_on`. `assess --ml` refuses unapproved models.
+- [ ] **Gate 3 target.** Confirm "the same recall with at least 30% fewer alerts".
+- [ ] **IBM licence.** Check it before using or publishing any IBM results.
+- [ ] **Label source.** The ranking model learns from a synthetic alert history; a bank's real decisions would replace it.
+- [ ] **First live watcher run.** Confirm the FATF page addresses, and replace the high-risk country list
+      (`KP, IR, MM`, entered from memory) and the empty increased-monitoring list with approved live values.
+- [ ] **Bank deployment.** Single sign-on, PostgreSQL, connectors to the bank's systems, and a national
+      country profile.
+
+## Known limits
+
+- The synthetic results are optimistic, precision especially. Measure again on real history before relying on any number.
+- The reporting deadline, KYC refresh cycles, and structuring and pass-through settings are placeholders,
+  marked `set_by: country` or `bank`.
+- The watcher reads regulations with fixed text patterns. Whether a bank would allow a language model to
+  help is an open question.
+- The dashboard is a Streamlit tool for analysts, not a full web app.
