@@ -310,6 +310,15 @@ def cmd_watch(args) -> int:
     from .watcher import review
     from .watcher.fetch import FetchError, LiveFetcher, OfflineFetcher
     from .watcher.run import run_watch
+    if args.action == "gate":
+        from .watcher.gate import render_gate4, run_gate
+        result = run_gate(profile_path=args.profile, policies_dir=args.policies, schema_path=args.schema,
+                          watcher_path=args.watcher)
+        print(render_gate4(result))
+        AuditLog(args.audit).record("gate_check", getpass.getuser(), {
+            "gate": 4, "passed": result["passed"],
+            "checks": {c["check"]: c["passed"] for c in result["checks"]}})
+        return 0 if result["passed"] else 1
     cfg = _watch_cfg(args)
     if args.action == "run":
         if bool(args.live) == bool(args.offline):
@@ -430,9 +439,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)
     p.set_defaults(func=cmd_feedback)
 
-    p = sub.add_parser("watch", help="regulatory watcher: check sources, list, show, approve or reject proposals")
+    p = sub.add_parser("watch", help="regulatory watcher: check sources, review proposals, run Gate 4")
     _common(p)
-    p.add_argument("action", choices=["run", "list", "show", "approve", "reject"])
+    p.add_argument("action", choices=["run", "list", "show", "approve", "reject", "gate"])
     p.add_argument("proposal", nargs="?", help="show/approve/reject: proposal ID, e.g. WP-0001")
     p.add_argument("--live", action="store_true", help="run: fetch the official sources named in the config")
     p.add_argument("--offline", type=Path, metavar="DIR", help="run: read local copies <DIR>/<source>.<format>")

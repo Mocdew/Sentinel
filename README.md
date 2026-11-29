@@ -4,14 +4,14 @@ Checks whether a bank's anti-money-laundering programme follows its own
 policies, using the FATF Recommendations as the baseline. Spec:
 [AML Policy Compliance Engine — Spec](https://claude.ai/artifact/QyQbjNsgm1NB1bbDxdZftT).
 
-## Status: phase 3 (ML layer) built
+## Status: phase 4 (regulatory watcher) built
 
 | Phase | What | State |
 | --- | --- | --- |
 | 1 | Policies, country profile, data model, synthetic data with planted cases | **Built; awaiting policy review** |
 | 2 | Rule engine, reports, audit trail | **Built; gate passed on draft policies** |
 | 3 | ML layer: anomaly, network, name matching, ranking, governance | **Built; Gate 3 passed as a test run (models not yet approved)** |
-| 4 | Regulatory watcher | Later |
+| 4 | Regulatory watcher | **Built; Gate 4 passed on invented test sources (live sources not yet contacted)** |
 | 5 | Dashboard and bank readiness | Later |
 
 **Phase 1 gate:** policies reviewed, planted cases labelled.
@@ -38,6 +38,18 @@ policies, using the FATF Recommendations as the baseline. Spec:
 - [ ] Approve the four model versions in their cards (`docs/models/`), then rerun with approved models only
 - [ ] Repeat on the IBM benchmark once its licence is checked (network detection only; the IBM data has no alerts or KYC)
 
+**Phase 4 gate (Gate 4):** a planted change on a test source produces the correct proposal, end to end
+(`amlengine watch gate`).
+
+- [x] 27 of 27 checks passed: each of the 8 planted changes (a country added and removed, a monitoring-list
+  change, a UN entry added, removed and amended, a new retention period in a publication, a publication that
+  matches no policy) gives exactly the right proposal and nothing else; approvals become new versions and the
+  next run uses them (a customer in the newly listed country fails HRC-01); the rejected change stays out;
+  unchanged sources propose nothing; a broken page raises an alert; no check changes anything by itself;
+  the audit chain is intact
+- [ ] First `watch run --live`, to confirm the FATF page addresses and layouts (they move after each plenary)
+- [ ] Replace the country lists entered from memory with approved proposals from the live sources
+
 Read the precision with care: in the synthetic data, ordinary customers never pay one another, so almost every structure the network detector finds is planted. In a bank, it would be much lower.
 
 ## What's here
@@ -52,6 +64,10 @@ Read the precision with care: in the synthetic data, ordinary customers never pa
 | `amlengine/` | Python package: policy checker, catalogue, data generator, rule engine, reports, audit log |
 | `amlengine/ml/` | Phase 3: anomaly detection, network analysis, name matching, ranking, governance; ML flags are their own output type |
 | `config/phase3.yaml` | Phase 3 settings in one place: time split, measurement rules, Gate 3 targets, every model setting |
+| `amlengine/watcher/` | Phase 4: source fetching, readers, change detection, proposals, approval, Gate 4 |
+| `config/watcher.yaml` | Watcher sources, fetch limits and how obligation sentences map to profile settings |
+| `policies/drafts/` | Draft policies the watcher proposed and an officer accepted; not run until completed and moved |
+| `watch/` | Watcher state: saved copies of each source, proposals, run reports, reference lists (not kept in version control; real lists name real people) |
 | `docs/models/` | A model card per model version, with its sign-off lines, plus `validation/` reports |
 | `models/` | Saved model files (not kept in version control; each file's hash is in its card and the audit log) |
 | `reports/<run>/` | Output of each assessment run: `report.md`, `findings.csv`, `results.json`, `evaluation.md` (not kept in version control) |
@@ -92,6 +108,18 @@ Phase 3 (install the ML extra once: `uv pip install -p .venv/bin/python -e ".[de
 .venv/bin/amlengine feedback AL00123 true_positive --note "confirmed"   # analyst decision, for retraining
 .venv/bin/amlengine models retrain ranking         # a new candidate; the approved version stays in use
 .venv/bin/amlengine benchmark-load --path HI-Small_Trans.csv           # IBM data, if you have a copy
+```
+
+Phase 4 (install the watcher extra once: `uv pip install -p .venv/bin/python -e ".[dev,watcher]"`):
+
+```bash
+.venv/bin/amlengine watch run --offline tests/fixtures/watcher/v1   # check local copies of the sources
+.venv/bin/amlengine watch run --live            # fetch the official sources (robots.txt respected, rate limited)
+.venv/bin/amlengine watch list                  # proposals waiting for a decision (--all for decided ones)
+.venv/bin/amlengine watch show WP-0001          # old value, new value, source text, link, saved copy
+.venv/bin/amlengine watch approve WP-0001 --by "A. Officer" --note "checked against the FATF statement"
+.venv/bin/amlengine watch reject WP-0002 --by "A. Officer" --note "not adopted locally"
+.venv/bin/amlengine watch gate                  # Gate 4, in a temporary folder; touches nothing real
 ```
 
 ## The synthetic dataset
@@ -136,6 +164,27 @@ Rules decide pass or fail; ML only flags and ranks, and every score carries its 
 - **Governance.** Model cards, validation against agreed pass marks and the previous version, approval in the
   card, drift checks, analyst feedback and retraining that never replaces an approved model.
 
+## The regulatory watcher (phase 4)
+
+The watcher drafts; a compliance officer decides. Nothing it finds is live until `watch approve`.
+
+1. **Fetch** each source in `config/watcher.yaml`: FATF call for action, FATF increased monitoring, the UN
+   consolidated list (its official XML download) and FATF publications. Live runs fetch https only, respect
+   robots.txt, wait between requests to a host, send a generic client name and cap the size.
+2. **Compare** with the last good saved copy. Same hash: log "unchanged" and stop.
+3. **Read** it. A page whose layout changed raises an alert (`watch run` exits 1); the copy is kept aside and
+   never becomes the baseline.
+4. **Propose** one change at a time, compared with what is live: country lists against the profile setting
+   they feed, the UN list against the live reference list, publications against the last copy. Obligation
+   sentences with numbers ("within 14 days", "at least five years") are matched to settings by fixed word
+   patterns and units, with no language model. An obligation that matches nothing becomes a draft-new-policy
+   proposal. The same change is never proposed twice, a rejected one is not proposed again, and a change the
+   source drops is withdrawn.
+5. **Decide.** Approving needs a named officer and a note, re-checks the proposal against what is live, and
+   applies it as a new version: the profile gets a version number and a changelog entry (old file kept in
+   `watch/history/`), a list gets a new version, a draft policy lands in `policies/drafts/`. Rejecting keeps the
+   reason. Every check, alert, proposal and decision is in the audit log.
+
 ## Approving a model
 
 The model owner reads the version's card in `docs/models/` and its validation report, then sets
@@ -149,6 +198,11 @@ whose card isn't approved, whose validation didn't pass, or whose hash doesn't m
 - **IBM licence:** the IBM data is used only if its licence allows a portfolio project.
 - **Label source:** the ranking model learns from a synthetic alert history (analyst decisions about 5%
   wrong); a bank's real decisions would replace it.
+
+- **Watcher, no language model:** obligation sentences are read by fixed text patterns. Whether a bank would
+  allow a language model to help read regulations is still an open question in the spec.
+- **Watcher, live sources:** the gate used invented local copies only. The first live run is to be agreed
+  before it happens.
 
 ## Signing off a policy
 
@@ -170,7 +224,10 @@ or publishing any results on it.
 ## Known placeholders
 
 - The FATF high-risk country list (`KP, IR, MM`) was entered from memory and
-  must be checked against the FATF site; the increased-monitoring list is empty
-  until the phase 4 watcher fills it.
+  the increased-monitoring list is empty; a first live watcher run proposes the
+  current lists for an officer to approve.
+- The watcher's FATF page addresses and section headings in `config/watcher.yaml`
+  are to confirm on the first live run; the UN list address is the UN's official XML download.
+- The test sources in `tests/fixtures/watcher/` are invented, not the real FATF or UN lists.
 - Reporting deadline, KYC refresh cycles, structuring and pass-through settings
   are illustrative and marked `set_by: country` or `bank`.
