@@ -1,0 +1,153 @@
+"""The Streamlit screens. Start with `amlengine dashboard serve`.
+
+Every button calls a function in services.py, which checks the role and logs the
+action; this file only lays things out.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pandas as pd
+import streamlit as st
+
+from amlengine.dashboard import connectors, db, services as sv
+from amlengine.dashboard.settings import DEFAULT_DASHBOARD, Settings
+
+
+@st.cache_resource
+def _engine(url: str):
+    return db.connect(url)
+
+
+@st.cache_resource
+def _connector(name: str, data_dir: str, schema: str):
+    con = connectors.make(name, Path(data_dir), Path(schema))
+    return con if con.available() else None
+
+
+def settings() -> Settings:
+    if "settings" in st.session_state:
+        return st.session_state["settings"]
+    cfg = Path(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].endswith(".yaml") else DEFAULT_DASHBOARD
+    return Settings.load(cfg)
+
+
+def _say(fn, *a, **kw):
+    """Run a service call; show refusals and errors as messages, not tracebacks."""
+    try:
+        return fn(*a, **kw)
+    except sv.AccessDenied as e:
+        st.error(f"Not allowed: {e}")
+    except (sv.ActionError, ValueError) as e:
+        st.warning(str(e))
+    return None
+
+
+def _table(rows, cols=None):
+    if rows:
+        df = pd.DataFrame(rows)
+        st.dataframe(df[cols] if cols else df, hide_index=True, use_container_width=True)
+    else:
+        st.caption("Nothing to show.")
+
+
+# ------------------------------------------------------------------ analyst
+def page_analyst(s, eng, con, user):
+    st.header("Alert queue")
+    runs = sv.queue_runs(eng)
+    if not runs:
+        st.info("No run with a ranked queue yet. Run `amlengine assess --ml ...`, then `amlengine dashboard load`.")
+        return
+    labels = {r["run_id"]: f"{r['run_id']} (data as of {r['as_of']}{', test run' if r['includes_drafts'] else ''})"
+              for r in runs}
+    run_id = st.selectbox("Run", list(labels), format_func=labels.get, key="q_run")
+    c1, c2 = st.columns(2)
+    above = c1.toggle("Only items above the review cut-off", value=True, key="q_above")
+    decided = c2.toggle("Show decided items", value=False, key="q_decided")
+    rows = _say(sv.queue, eng, s, user, run_id, only_above_cutoff=above, include_decided=decided) or []
+    st.caption(f"{len(rows)} item(s). Ordered by the ranking model; every score is shown with its reasons.")
+    _table([{"Rank": r["rank"], "Customer": r["customer_id"], "Source": r["source"], "Day": r["day"],
+             "Likelihood": round(r["probability"], 3), "Status": r["status"],
+             "Top reason": (r["reasons"] or ["-"])[0]} for r in rows])
+    if not rows:
+        return
+    pick = st.selectbox("Open an item", [r["item_id"] for r in rows],
+                        format_func=lambda i: next(f"#{r['rank']} {r['customer_id']} {r['source']} {r['day']}"
+                                                   for r in rows if r["item_id"] == i), key="q_item")
+    d = _say(sv.item_detail, eng, s, user, con, run_id, pick)
+    if not d:
+        return
+    it = d["item"]
+    st.subheader(f"{it['customer_id']}: {it['source']} on {it['day']}")
+    st.markdown("**Why it is here**")
+    for r in it["reasons"] or []:
+        st.markdown(f"- {r}")
+    if d["findings"]:
+        st.markdown("**Rule findings on this customer in this run**")
+        _table([{"Policy": f["policy_id"], "Type": f["finding_type"], "Severity": f["severity"],
+                 "Message": f["message"], "Reasons": "; ".join(f["reasons"] or [])} for f in d["findings"]])
+    if d["flags"]:
+        st.markdown("**ML flags on this customer**")
+        _table([{"Model": f["model"], "Score": round(f["score"], 3), "Day": f["date"],
+                 "Reasons": "; ".join(f["reasons"] or [])} for f in d["flags"]])
+    if d["customer_visible"]:
+        c = d["customer"]
+        if c:
+            st.markdown("**Customer profile**")
+            keep = ["customer_id", "full_name", "customer_type", "country", "risk_rating", "is_pep", "onboarded_date",
+                    "last_kyc_review_date", "edd_completed_date", "status"]
+            st.dataframe(pd.DataFrame([{k: c.get(k) for k in keep if k in c}]), hide_index=True)
+        if d["alerts"]:
+            st.markdown("**Alerts behind this item**")
+            _table(d["alerts"], ["alert_id", "created_date", "scenario", "decision"])
+        st.markdown("**Accounts**")
+        _table(d["accounts"], ["account_id", "product", "opened_date", "status"])
+        st.markdown("**Recent transactions**")
+        _table(d["transactions"], ["transaction_id", "timestamp", "type", "amount", "currency", "counterparty_name",
+                                   "counterparty_country"] if d["transactions"] else None)
+    if d["history"]:
+        st.markdown("**Decisions and notes so far**")
+        _table([{"When": h["ts"], "Who": h["actor"], "Action": h["action"], "Note": h["note"]} for h in d["history"]])
+    if sv.can(s, user, "queue.decide"):
+        st.markdown("**Decide**")
+        note = st.text_area("Note (needed to escalate)", key="q_note")
+        b1, b2, b3, b4 = st.columns(4)
+        for col, action, label in ((b1, "true_positive", "True positive"), (b2, "false_positive", "False positive"),
+                                   (b3, "escalate", "Escalate"), (b4, "note", "Add note")):
+            if col.button(label, key=f"qb_{action}"):
+                msg = _say(sv.act_on_item, eng, s, user, con, run_id, pick, action, note)
+                if msg:
+                    st.success(msg)
+
+
+PAGES = {"queue.view": ("Alert queue", page_analyst)}
+
+
+def main():
+    st.set_page_config(page_title="Sentinel", layout="wide")
+    s = settings()
+    eng = _engine(s.database_url)
+    con = _connector(s.evidence_connector, str(s.data_dir), str(s.schema_path))
+    user = current_user(s)
+    if user is None:
+        return
+    pages = [(title, fn) for perm, (title, fn) in PAGES.items() if sv.can(s, user, perm)]
+    st.sidebar.markdown(f"**{user.name}**  \n{s.roles[user.role]['title']}")
+    if not pages:
+        st.warning("Your role has no screens.")
+        return
+    title = st.sidebar.radio("Screen", [t for t, _ in pages], key="page")
+    dict(pages)[title](s, eng, con, user)
+
+
+def current_user(s):
+    """Until sign-in exists (step 5.5): pick a role for a local demo."""
+    if "test_user" in st.session_state:
+        return st.session_state["test_user"]
+    role = st.sidebar.selectbox("Role (demo)", list(s.roles), key="demo_role")
+    return sv.User("demo", role)
+
+
+if __name__ == "__main__":
+    main()
