@@ -194,3 +194,123 @@ def decide_proposal(engine, s: Settings, user: User, pid: str, approve: bool, no
     log_action(engine, s, user, "proposal_approved" if approve else "proposal_rejected", pid, "", note,
                {"summary": prop.data["summary"]})
     return message
+
+
+# ================================================================== auditor
+def _pct(n: int, d: int):
+    return round(100 * n / d, 1) if d else None
+
+
+def runs_list(engine, s: Settings, user: User) -> list[dict]:
+    require(s, user, "compliance.view")
+    with engine.connect() as cx:
+        return [dict(r) for r in cx.execute(select(db.runs).order_by(db.runs.c.generated_at.desc())).mappings()]
+
+
+def _check_rows(engine, run_id: str) -> list[dict]:
+    with engine.connect() as cx:
+        return [dict(r) for r in cx.execute(select(db.checks).where(db.checks.c.run_id == run_id)).mappings()]
+
+
+def compliance_by_policy(engine, s: Settings, user: User, run_id: str) -> list[dict]:
+    """Control policies: share of applicable records that passed (insufficient evidence counts as not passed).
+    Detection policies have no pass rate; their red flags are counted instead."""
+    require(s, user, "compliance.view")
+    by: dict[str, dict] = {}
+    for c in _check_rows(engine, run_id):
+        p = by.setdefault(c["policy_id"], {"policy": c["policy_id"], "kind": c["kind"], "fatf": c["fatf"] or [],
+                                           "applicable": 0, "passed": 0, "failed": 0, "insufficient": 0})
+        for k in ("applicable", "passed", "failed", "insufficient"):
+            p[k] += c[k]
+    out = []
+    for p in sorted(by.values(), key=lambda p: p["policy"]):
+        p["score"] = _pct(p["passed"], p["applicable"]) if p["kind"] == "control" else None
+        out.append(p)
+    return out
+
+
+def compliance_by_fatf(engine, s: Settings, user: User, run_id: str) -> list[dict]:
+    require(s, user, "compliance.view")
+    by: dict[str, dict] = {}
+    for c in _check_rows(engine, run_id):
+        if c["kind"] != "control":
+            continue
+        for r in c["fatf"] or []:
+            x = by.setdefault(r, {"recommendation": r, "applicable": 0, "passed": 0, "policies": set()})
+            x["applicable"] += c["applicable"]
+            x["passed"] += c["passed"]
+            x["policies"].add(c["policy_id"])
+    out = []
+    for r in sorted(by.values(), key=lambda x: int(x["recommendation"].split(".")[1])):
+        out.append({**r, "policies": ", ".join(sorted(r["policies"])), "score": _pct(r["passed"], r["applicable"])})
+    return out
+
+
+def trend(engine, s: Settings, user: User) -> list[dict]:
+    require(s, user, "compliance.view")
+    out = []
+    with engine.connect() as cx:
+        for r in cx.execute(select(db.runs).order_by(db.runs.c.generated_at)).mappings():
+            t = r["totals"] or {}
+            out.append({"run_id": r["run_id"], "generated_at": r["generated_at"], "as_of": r["as_of"],
+                        "control_pass_rate": round(100 * t.get("control_pass_rate", 0), 2),
+                        "breaches": t.get("breaches"), "red_flags": t.get("red_flags"),
+                        "test_run": r["includes_drafts"], "profile_version": r["profile_version"],
+                        "data_current": r["data_current"]})
+    return out
+
+
+def audit_trail(s: Settings, user: User, *, event: str | None = None, limit: int = 500) -> dict:
+    require(s, user, "audit.view")
+    import json as _json
+    ok, n, why = AuditLog(s.audit_path).verify()
+    rows = []
+    if s.audit_path.exists():
+        for line in s.audit_path.read_text().splitlines():
+            if line.strip():
+                e = _json.loads(line)
+                if event in (None, "", e["event"]):
+                    rows.append(e)
+    return {"intact": ok, "entries": n, "explanation": why, "rows": rows[-limit:][::-1],
+            "events": sorted({r["event"] for r in rows}) if event in (None, "") else None}
+
+
+def export_evidence(engine, s: Settings, user: User, run_id: str) -> "Path":
+    """A zip of the run's outputs, the audit entries about it, every file's hash and the chain check."""
+    require(s, user, "evidence.export")
+    import hashlib
+    import json as _json
+    import zipfile
+    from pathlib import Path
+    with engine.connect() as cx:
+        run = cx.execute(select(db.runs).where(db.runs.c.run_id == run_id)).mappings().first()
+    if run is None:
+        raise ActionError(f"no run {run_id}")
+    run_dir = Path(run["path"])
+    if not run_dir.exists():
+        raise ActionError(f"the run folder {run_dir} is no longer there")
+    ok, n, why = AuditLog(s.audit_path).verify()
+    entries = []
+    if s.audit_path.exists():
+        for line in s.audit_path.read_text().splitlines():
+            if line.strip() and run_id in line:
+                entries.append(_json.loads(line))
+    s.export_dir.mkdir(parents=True, exist_ok=True)
+    out = s.export_dir / f"evidence-{run_id}-{_now().replace(':', '').replace('-', '')[:15]}.zip"
+    hashes = {}
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(run_dir.iterdir()):
+            if f.is_file():
+                z.write(f, f"run/{f.name}")
+                hashes[f"run/{f.name}"] = hashlib.sha256(f.read_bytes()).hexdigest()
+        body = "\n".join(_json.dumps(e, sort_keys=True) for e in entries) + "\n"
+        z.writestr("audit_entries.jsonl", body)
+        hashes["audit_entries.jsonl"] = hashlib.sha256(body.encode()).hexdigest()
+        manifest = {"run_id": run_id, "exported_at": _now(), "exported_by": user.name,
+                    "audit_chain": {"intact": ok, "entries": n, "explanation": why},
+                    "audit_entries_about_this_run": len(entries), "sha256": hashes,
+                    "note": "Each audit entry carries its own hash and the previous entry's; check them against "
+                            "the full log with `amlengine audit-verify`."}
+        z.writestr("MANIFEST.json", _json.dumps(manifest, indent=2))
+    log_action(engine, s, user, "evidence_exported", run_id, "", "", {"file": out.name, "files": len(hashes)})
+    return out

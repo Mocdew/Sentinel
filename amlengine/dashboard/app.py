@@ -168,7 +168,54 @@ def page_officer(s, eng, con, user):
                     st.success(msg)
 
 
+# ------------------------------------------------------------------ auditor
+def page_auditor(s, eng, con, user):
+    st.header("Compliance and audit trail")
+    st.caption("Read-only. Scores are the share of applicable records that passed each control check; "
+               "insufficient evidence counts as not passed.")
+    runs = _say(sv.runs_list, eng, s, user) or []
+    if not runs:
+        st.info("No runs loaded yet. Run `amlengine dashboard load`.")
+        return
+    labels = {r["run_id"]: f"{r['run_id']} (as of {r['as_of']}, profile v{r['profile_version']}"
+                           f"{', test run on draft policies' if r['includes_drafts'] else ''})" for r in runs}
+    run_id = st.selectbox("Run", list(labels), format_func=labels.get, key="a_run")
+    t1, t2, t3, t4 = st.tabs(["By policy", "By FATF Recommendation", "Trend", "Audit trail"])
+    with t1:
+        rows = sv.compliance_by_policy(eng, s, user, run_id)
+        _table([{"Policy": p["policy"], "Kind": p["kind"], "FATF": ", ".join(p["fatf"]),
+                 "Score %": p["score"] if p["score"] is not None else "n/a (detection)",
+                 "Applicable": p["applicable"], "Passed": p["passed"], "Failed": p["failed"],
+                 "Insufficient evidence": p["insufficient"]} for p in rows])
+    with t2:
+        _table([{"Recommendation": r["recommendation"], "Score %": r["score"], "Applicable": r["applicable"],
+                 "Passed": r["passed"], "Policies": r["policies"]} for r in sv.compliance_by_fatf(eng, s, user, run_id)])
+    with t3:
+        tr = sv.trend(eng, s, user)
+        if tr:
+            df = pd.DataFrame(tr).set_index("generated_at")
+            st.line_chart(df[["control_pass_rate"]], y_label="Control pass rate %")
+            _table(tr, ["run_id", "as_of", "control_pass_rate", "breaches", "red_flags", "test_run",
+                        "profile_version", "data_current"])
+            st.caption("Runs on earlier datasets are included; data_current shows which used today's data.")
+    with t4:
+        if sv.can(s, user, "audit.view"):
+            ev = st.selectbox("Event", [""] + (sv.audit_trail(s, user)["events"] or []), key="a_event")
+            trail = sv.audit_trail(s, user, event=ev or None)
+            (st.success if trail["intact"] else st.error)(
+                ("Audit chain intact: " if trail["intact"] else "AUDIT LOG ALTERED: ") + trail["explanation"])
+            _table([{"When": r["ts"], "Event": r["event"], "Who": r["actor"],
+                     "Details": str(r["details"])[:200]} for r in trail["rows"]])
+    if sv.can(s, user, "evidence.export") and st.button("Export evidence for this run", key="a_export"):
+        path = _say(sv.export_evidence, eng, s, user, run_id)
+        if path:
+            st.success(f"Evidence pack written: {path.name}")
+            st.download_button("Download", path.read_bytes(), file_name=path.name, mime="application/zip",
+                               key="a_download")
+
+
 PAGES = {"queue.view": ("Alert queue", page_analyst),
+         "compliance.view": ("Compliance and audit", page_auditor),
          "proposals.view": ("Proposed changes", page_officer)}
 
 
