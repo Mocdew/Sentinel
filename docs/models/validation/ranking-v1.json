@@ -1,0 +1,32 @@
+{
+  "model": "ranking-v1",
+  "kind": "ranking",
+  "sha256": "23319911aff2fc44649c04f2f75441e4940892ce866ccb9ee7b5602fd8c827c8",
+  "window": [
+    "2026-11-13",
+    "2026-11-27"
+  ],
+  "measures": {
+    "recall": 0.9361702127659575,
+    "alerts_per_1000": 8.738221824498606,
+    "alert_reduction": 0.5103244837758112,
+    "ml_only_recall": 0.9482758620689655
+  },
+  "checks": [
+    {
+      "name": "recall against rules alone",
+      "value": 2.4444444444444446,
+      "rule": ">= 1.0",
+      "passed": true
+    },
+    {
+      "name": "alert reduction against rules alone",
+      "value": 0.5103244837758112,
+      "rule": ">= 0.3",
+      "passed": true
+    }
+  ],
+  "verdict": "passed",
+  "previous": null,
+  "validated_at": "2026-11-29T12:37:53+00:00"
+}

@@ -1,0 +1,27 @@
+{
+  "model": "names-v1",
+  "kind": "names",
+  "sha256": "b21d78eae3784fe85609acd04dd3d97b7419a547dccc2ce87553021553843ca6",
+  "window": [
+    "2026-11-13",
+    "2026-11-27"
+  ],
+  "measures": {
+    "recall": 0.06382978723404255,
+    "precision": 1.0,
+    "alerts_per_1000": 0.31583934305416644,
+    "variant_recall": 1.0,
+    "namesakes_flagged": 0
+  },
+  "checks": [
+    {
+      "name": "recall on sanctions name variants",
+      "value": 1.0,
+      "rule": ">= 0.95",
+      "passed": true
+    }
+  ],
+  "verdict": "passed",
+  "previous": null,
+  "validated_at": "2026-11-29T12:36:45+00:00"
+}

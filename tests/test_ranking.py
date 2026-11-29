@@ -122,7 +122,7 @@ def test_comparison_numbers_and_model_hash(ranked):
     assert ev["ibm"]["available"] is False
     meta = out["meta"]
     events = [json.loads(l) for l in (tmp / "audit.jsonl").read_text().splitlines()]
-    assert any(e["event"] == "ml_model_trained" and e["details"]["sha256"] == meta["sha256"] for e in events)
+    assert any(e["event"] == "ml_model_built" and e["details"]["sha256"] == meta["sha256"] for e in events)
 
 
 def test_same_seed_same_ranker(world, ranked):

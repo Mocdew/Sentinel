@@ -129,3 +129,27 @@ ranking:
   min_child_samples: 20
   lookback_days: 30            # network, wire-name and rule signals from the 30 days before an alert
   reasons: 3
+
+# 3.6 Model governance (model risk practice in the style of US Fed SR 11-7).
+# Every model version has a card in cards_dir; a person approves it there, the
+# same way a policy owner signs off a policy. Runs use approved versions only.
+governance:
+  cards_dir: docs/models
+  owners:
+    anomaly: Financial Crime Analytics
+    network: Financial Crime Analytics
+    names: Sanctions Compliance
+    ranking: Financial Crime Analytics
+  validation:                  # agreed pass marks, checked on the held-out test window
+    anomaly: {min_precision: 0.30, max_alerts_per_1000: 3.0}
+    network: {min_ring_recall: 0.70, max_decoys_flagged: 2}
+    names: {min_variant_recall: 0.95}
+    ranking: {min_recall_vs_baseline: 1.0, min_alert_reduction: 0.30}
+    max_drop_vs_previous: 0.05 # a key measure may not fall by more than this against the previous version
+  drift:
+    features: [in_amount_30d, out_amount_30d, cash_deposit_amount_30d, cross_border_amount_30d,
+               in_counterparties_30d, out_counterparties_30d, in_amount_7d_z]
+    bins: 10
+    warm_up_days: 35           # leave out the first days of history, while 30-day windows and z-scores fill up
+    psi_review: 0.2            # population stability index above this: "review needed"
+    alert_volume_change_review: 0.5   # alerts per day changed by more than 50%: "review needed"
