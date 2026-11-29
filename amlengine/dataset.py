@@ -8,8 +8,10 @@ from pathlib import Path
 from .config import DataModel, FieldSpec
 
 LABEL_COLUMNS = ["label_id", "typology", "policy_id", "check_id", "entity", "expected_outcome",
-                 "record_ids", "related_ids", "description"]
-OUTCOMES = {"fail", "insufficient_evidence", "detect"}
+                 "record_ids", "related_ids", "description", "ground_truth", "event_date", "split"]
+OUTCOMES = {"fail", "insufficient_evidence", "detect", "clear"}
+TRUTHS = {"suspicious", "legitimate", "control_gap"}
+ALERT_TRUTH_COLUMNS = ["alert_id", "truth", "label_id", "analyst_correct", "split", "control_test"]
 
 
 def read_table(path: Path) -> tuple[list[str], list[dict[str, str]]]:
@@ -104,6 +106,7 @@ def validate_labels(data_dir: Path, model: DataModel, policies) -> tuple[list[di
     columns, rows = read_table(path)
     if columns != LABEL_COLUMNS:
         return rows, [f"labels: columns should be {LABEL_COLUMNS}"]
+    as_of, phase3 = _as_of(data_dir), _phase3()
     checks = {(p.id, c.id): c.applies_to for p in policies for c in p.checks}
     policy_ids = {p.id for p in policies}
     keys: dict[str, set[str]] = {}
@@ -127,12 +130,79 @@ def validate_labels(data_dir: Path, model: DataModel, policies) -> tuple[list[di
             elif checks[(row["policy_id"], row["check_id"])] != row["entity"]:
                 problems.append(f"{lid}: check {row['check_id']} runs on {checks[(row['policy_id'], row['check_id'])]}, "
                                 f"label says {row['entity']}")
-        elif row["expected_outcome"] != "detect":
-            problems.append(f"{lid}: a label without a policy must expect 'detect'")
+        elif row["expected_outcome"] not in ("detect", "clear"):
+            problems.append(f"{lid}: a label without a policy must expect 'detect' or 'clear'")
+        elif row["expected_outcome"] == "detect" and row["ground_truth"] != "suspicious":
+            problems.append(f"{lid}: a 'detect' label must be suspicious")
+        elif row["expected_outcome"] == "clear" and row["ground_truth"] != "legitimate":
+            problems.append(f"{lid}: a 'clear' label must be legitimate")
+        if row["ground_truth"] not in TRUTHS:
+            problems.append(f"{lid}: unknown ground_truth {row['ground_truth']!r}")
+        try:
+            event = date.fromisoformat(row["event_date"])
+        except ValueError:
+            problems.append(f"{lid}: event_date {row['event_date']!r} is not a date")
+        else:
+            if as_of and phase3 and row["split"] != (phase3.split_of(event, as_of) or ""):
+                problems.append(f"{lid}: split {row['split']!r} doesn't match event_date {row['event_date']}")
         ids = [x for x in row["record_ids"].split(";") if x]
         if not ids:
             problems.append(f"{lid}: no record_ids")
         missing = [x for x in ids if x not in keys[row["entity"]]]
         if missing:
             problems.append(f"{lid}: record(s) not found in {row['entity']}: {missing[:3]}")
+    problems += validate_alert_truth(data_dir, {r["label_id"] for r in rows}, as_of, phase3)
     return rows, problems
+
+
+def _as_of(data_dir: Path) -> date | None:
+    import json
+    m = Path(data_dir) / "manifest.json"
+    if m.exists():
+        raw = json.loads(m.read_text()).get("as_of")
+        return date.fromisoformat(raw) if raw else None
+    return None
+
+
+def _phase3():
+    from .config import Phase3Config
+    try:
+        return Phase3Config.load()
+    except FileNotFoundError:
+        return None
+
+
+def validate_alert_truth(data_dir: Path, label_ids: set[str], as_of=None, phase3=None) -> list[str]:
+    """labels/alert_truth.csv: the real answer behind every alert, kept apart from alerts.csv."""
+    path = Path(data_dir) / "labels" / "alert_truth.csv"
+    if not path.exists():
+        return []
+    columns, rows = read_table(path)
+    if columns != ALERT_TRUTH_COLUMNS:
+        return [f"alert_truth: columns should be {ALERT_TRUTH_COLUMNS}"]
+    alerts = {r["alert_id"]: r for r in read_table(Path(data_dir) / "alerts.csv")[1]}
+    problems = []
+    if set(alerts) != {r["alert_id"] for r in rows}:
+        problems.append("alert_truth: must have exactly one row per alert in alerts.csv")
+    for r in rows:
+        aid = r["alert_id"]
+        if r["truth"] not in ("suspicious", "legitimate"):
+            problems.append(f"alert_truth {aid}: unknown truth {r['truth']!r}")
+        if r["label_id"] and r["label_id"] not in label_ids:
+            problems.append(f"alert_truth {aid}: unknown label {r['label_id']}")
+        if aid not in alerts:
+            continue
+        a = alerts[aid]
+        pending = a["decision"] == "pending"
+        if r["control_test"] == "true":
+            if r["analyst_correct"]:
+                problems.append(f"alert_truth {aid}: control-test alerts carry no analyst_correct value")
+        elif pending != (r["analyst_correct"] == ""):
+            problems.append(f"alert_truth {aid}: analyst_correct must be empty exactly when the alert is pending")
+        elif not pending:
+            right = (a["decision"] == "suspicious") == (r["truth"] == "suspicious")
+            if right != (r["analyst_correct"] == "true"):
+                problems.append(f"alert_truth {aid}: analyst_correct doesn't match the decision and the truth")
+        if as_of and phase3 and r["split"] != (phase3.split_of(date.fromisoformat(a["created_date"]), as_of) or ""):
+            problems.append(f"alert_truth {aid}: split doesn't match created_date")
+    return problems

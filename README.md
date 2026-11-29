@@ -87,6 +87,17 @@ The policy owner reads it in `docs/policy_catalogue.md`, then in the policy's
 YAML file sets `review.reviewed_by`, `review.reviewed_on` and `status: active`.
 `amlengine validate` refuses an active policy with no reviewer.
 
+## Outside benchmark: IBM AML dataset
+
+`amlengine benchmark-load --path <file>` reads a copy of IBM's *Transactions
+for Anti Money Laundering* dataset (published on Kaggle) and maps it onto our
+transaction schema, keeping its laundering label. The project never downloads
+it, and every command skips it cleanly when the file isn't there.
+
+**Licence: still to check.** We use the IBM data only if its licence allows a
+portfolio project. Check the licence on the dataset's Kaggle page before using
+or publishing any results on it.
+
 ## Known placeholders
 
 - The FATF high-risk country list (`KP, IR, MM`) was entered from memory and

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -133,3 +134,63 @@ class DataModel:
         if last not in ent.fields:
             raise KeyError(f"'{ent.name}' has no field '{last}'")
         return ent.fields[last]
+
+
+# ---------------------------------------------------------------- phase 3 settings
+DEFAULT_PHASE3 = ROOT / "config" / "phase3.yaml"
+
+
+@dataclass
+class Phase3Config:
+    """config/phase3.yaml: time split, measurement settings and gate targets."""
+    data: dict
+    path: Path | None = None
+
+    @classmethod
+    def load(cls, path: Path = DEFAULT_PHASE3) -> "Phase3Config":
+        data = read_yaml(path) or {}
+        splits = data.get("splits") or {}
+        if set(splits) != {"train", "validation", "test"}:
+            raise ValueError(f"{path}: splits must define train, validation and test")
+        days = sorted((int(lo), int(hi), name) for name, (lo, hi) in splits.items())
+        for (lo1, hi1, n1), (lo2, _, n2) in zip(days, days[1:]):
+            if lo2 != hi1 + 1:
+                raise ValueError(f"{path}: split {n2} must start the day after {n1} ends")
+        if days[0][0] != 1:
+            raise ValueError(f"{path}: the first split must start on day 1")
+        return cls(data, Path(path))
+
+    @property
+    def splits(self) -> dict[str, tuple[int, int]]:
+        return {k: (int(v[0]), int(v[1])) for k, v in self.data["splits"].items()}
+
+    @property
+    def history_days(self) -> int:
+        return max(hi for _, hi in self.splits.values())
+
+    def get(self, dotted: str, default: Any = _MISSING) -> Any:
+        cur: Any = self.data
+        for part in dotted.split("."):
+            if not isinstance(cur, dict) or part not in cur:
+                if default is _MISSING:
+                    raise KeyError(f"{self.path}: no setting '{dotted}'")
+                return default
+            cur = cur[part]
+        return cur
+
+    def day_of(self, d: date, as_of: date) -> int:
+        """Day number of a date: 1 = as_of minus history_days, history_days = as_of minus 1."""
+        return (d - (as_of - timedelta(days=self.history_days))).days + 1
+
+    def split_of(self, d: date, as_of: date) -> str | None:
+        n = self.day_of(d, as_of)
+        for name, (lo, hi) in self.splits.items():
+            if lo <= n <= hi:
+                return name
+        return None
+
+    def window(self, split: str, as_of: date) -> tuple[date, date]:
+        """First and last date of a split (inclusive)."""
+        lo, hi = self.splits[split]
+        start = as_of - timedelta(days=self.history_days)
+        return start + timedelta(days=lo - 1), start + timedelta(days=hi - 1)

@@ -32,6 +32,8 @@ entities:
       senior_approval_date: {type: date, required: false, description: Senior management approval of the relationship}
       last_kyc_review_date: {type: date, required: false}
       last_sanctions_screen_date: {type: date, required: false}
+      date_of_birth: {type: date, required: false, description: "Individuals only; used to tell a sanctioned person from a namesake"}
+      household_id: {type: string, required: false, description: "Customers the bank knows are one household (joint accounts, shared address)"}
 
   accounts:
     key: account_id
@@ -112,6 +114,7 @@ entities:
       aliases: {type: list, required: false}
       entity_type: {type: enum, values: [individual, entity], required: true}
       country: {type: string, required: false}
+      date_of_birth: {type: date, required: false, description: Individuals only}
       listed_date: {type: date, required: true}
 
   record_stores:
@@ -158,3 +161,59 @@ derived_features:
     days_to_report:
       type: integer
       definition: report_filed_date minus escalated_date; while not filed, assessment date minus escalated_date.
+
+# Behaviour features: inputs for the phase 3 models only. Policies can't use
+# them, so rules and models stay separate. Built by amlengine/behaviour.py as one
+# row per customer (or account) per day: the state at the end of that day, from
+# transactions on or before it. "N days" means the N days ending on the row's
+# date. Only completed payments count; blocked and pending ones don't.
+# A name with {W} stands for one feature per window listed under windows.
+behaviour_features:
+  applies_to: [customers, accounts]   # customer rows use all the customer's accounts and account-less payments
+  features:
+    in_amount_{W}d: {type: number, windows: [7, 30, 90], definition: Total of incoming payments in the last W days.}
+    in_count_{W}d: {type: integer, windows: [7, 30, 90], definition: Number of incoming payments in the last W days.}
+    out_amount_{W}d: {type: number, windows: [7, 30, 90], definition: Total of outgoing payments in the last W days.}
+    out_count_{W}d: {type: integer, windows: [7, 30, 90], definition: Number of outgoing payments in the last W days.}
+    cash_deposit_amount_{W}d: {type: number, windows: [7, 30, 90], definition: Total of cash deposits in the last W days.}
+    cash_deposit_count_{W}d: {type: integer, windows: [7, 30, 90], definition: Number of cash deposits in the last W days.}
+    cash_withdrawal_amount_{W}d: {type: number, windows: [7, 30, 90], definition: Total of cash withdrawals in the last W days.}
+    cash_withdrawal_count_{W}d: {type: integer, windows: [7, 30, 90], definition: Number of cash withdrawals in the last W days.}
+    cross_border_amount_{W}d: {type: number, windows: [7, 30, 90], definition: Total of cross-border payments, in and out, in the last W days.}
+    cross_border_count_{W}d: {type: integer, windows: [7, 30, 90], definition: Number of cross-border payments, in and out, in the last W days.}
+    in_counterparties_{W}d:
+      type: integer
+      windows: [30, 90]
+      definition: >-
+        Number of different parties that paid in during the last W days. A party is
+        its account number, or its name when no account is recorded. Card merchants
+        are left out, so everyday shopping doesn't count.
+    out_counterparties_{W}d:
+      type: integer
+      windows: [30, 90]
+      definition: Number of different parties paid in the last W days, counted the same way as in_counterparties.
+    high_risk_amount_share_{W}d:
+      type: number
+      windows: [30, 90]
+      definition: >-
+        Share of the amount moved (in and out) in the last W days whose counterparty
+        country is on the profile's FATF high-risk list; 0 when nothing moved.
+    high_risk_count_90d: {type: integer, definition: Number of payments with a FATF high-risk country in the last 90 days.}
+    in_amount_7d_z:
+      type: number
+      definition: >-
+        How unusual this week's incoming total is for this customer: the last 7 days
+        compared with up to 12 earlier full weeks, as (this week - their mean) / their
+        spread. The spread is at least 1 currency unit, so a steady history doesn't
+        divide by zero, and the result is capped at -10 and +10. Empty when fewer than
+        4 earlier full weeks exist (new customers, or the first month of history).
+    out_amount_7d_z: {type: number, definition: The same as in_amount_7d_z, for outgoing payments.}
+    count_7d_z: {type: number, definition: The same as in_amount_7d_z, for the number of payments in and out.}
+    history_weeks: {type: integer, definition: Number of earlier full weeks the z-scores were compared with (0 to 12).}
+    account_age_days: {type: integer, entity: accounts, definition: Days since the account was opened.}
+    customer_age_days: {type: integer, entity: customers, definition: Days since the customer was onboarded.}
+    open_accounts: {type: integer, entity: customers, definition: Number of the customer's accounts open on the day.}
+    newest_account_age_days:
+      type: integer
+      entity: customers
+      definition: Days since the customer's most recently opened account was opened; empty if they have none (walk-in customers).

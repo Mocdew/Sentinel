@@ -1,0 +1,131 @@
+# Phase 3 (ML layer) settings, in one place: the time split, how results are
+# measured, and the targets the models must reach. Code reads these values;
+# change them here, not in code.
+#
+# Days are counted from the start of the history: day 1 is the as-of date minus
+# 90 days, day 90 is the day before the as-of date. Ranges are inclusive.
+# Splits are by time only, never random: models learn from the past and are
+# measured on the future.
+splits:
+  train: [1, 60]
+  validation: [61, 75]
+  test: [76, 90]
+
+# Which labelled patterns count as "suspicious activity" when measuring recall.
+# ML-only patterns are those no single rule is expected to catch.
+suspicious_typologies: [structuring, structuring_evasive, pass_through, pass_through_evasive,
+                        mule_ring, circular_flow, sanctions_name_variant]
+ml_only_typologies: [structuring_evasive, pass_through_evasive, mule_ring, circular_flow, sanctions_name_variant]
+
+# How results are measured (the same rules for rules alone and for rules + ML).
+# - The unit is the customer: a suspicious customer is caught if any alert or
+#   flag lands on them on a day inside the window.
+# - An alert is one per customer, per source, per day: two failing deposits on
+#   the same day from the same rule count once.
+# - Alerts per 1,000 transactions use every transaction dated inside the window.
+measurement:
+  window: test
+  rules_alone:
+    rule_kinds: [detection]            # TM-01 and TM-02; control breaches are not alerts
+    include_scenario_alerts: true      # the bank's existing monitoring (alerts.csv)
+  baseline_file: reports/baseline.json
+
+# Gate 3: rules + ML must catch at least as much as rules alone with at least
+# 30% fewer alerts per 1,000 transactions, and catch most of the ML-only
+# patterns rules miss. These targets are assumptions still to be confirmed.
+gate:
+  min_recall_vs_baseline: 1.0          # candidate recall >= this x rules-alone recall
+  min_alert_reduction: 0.30            # candidate alerts per 1,000 <= (1 - this) x rules alone
+  min_ml_only_recall: 0.70             # share of ML-only suspicious customers rules missed that ML catches
+
+# Where trained models are saved (git-ignored; each model's hash goes in the audit log).
+models_dir: models
+
+# 3.2 Anomaly detection: Isolation Forest on customer behaviour features.
+anomaly:
+  seed: 42
+  n_estimators: 200
+  max_samples: 256
+  segments: [individual, business]   # one model each: people and businesses behave differently
+  alert_budget_per_1000_txns: 2.0    # flags allowed per 1,000 transactions; threshold set on validation
+  dedupe_days: 7                     # flag a customer at most once in any 7 days
+  reasons: 3                         # features named in each flag's explanation
+  # A compact feature set: Isolation Forest isolates a point only when its trees
+  # split on the features that are unusual, and with every window of every
+  # feature (44) most paths never reach them. One window per behaviour, plus the
+  # z-scores and ages, keeps each tree's splits on things that matter.
+  features: [in_amount_30d, out_amount_30d, in_count_30d, out_count_30d, cash_deposit_amount_30d,
+             cash_withdrawal_amount_30d, cross_border_amount_30d, in_counterparties_30d, out_counterparties_30d,
+             high_risk_amount_share_30d, in_amount_7d_z, out_amount_7d_z, count_7d_z, customer_age_days,
+             newest_account_age_days]
+
+# 3.3 Network analysis: transaction graph of accounts (nodes) and completed payments (edges).
+network:
+  cycles:
+    min_hops: 3                # a two-step loop (A -> B -> A) is how a loan and its repayment look: left out
+    max_hops: 6
+    max_days: 60               # the money must come back to its origin within this many days
+    hop_tolerance: 0.10        # each hop may lose up to 10% of the previous hop's amount (and gain up to 2%)
+    total_tolerance: 0.25      # and the money back may be at most 25% less than the money out
+    min_amount: 1000           # first hop at least this much
+  hubs:
+    window_days: 21            # feeder payments into the hub within this many days of each other
+    min_feeders: 3
+    new_account_days: 60       # a feeder counts if its account is this new at the time...
+    low_history_txns: 10       # ...or it had fewer earlier payments than this...
+    forward_hours: 72          # ...or it sent on most of what it had received in the hours before
+    forward_share: 0.8
+    payout_days: 14            # the hub then sends out...
+    min_out_share: 0.8         # ...at least this share of what the feeders paid in
+  clusters:
+    new_account_days: 60
+    min_size: 3                # new accounts that share a counterparty, linked into groups of at least this many
+  score:                       # transparent points; a structure is flagged at min_score or above
+    base: 0.6
+    cycle_back_95: 0.1         # money back is at least 95% of the money out
+    cycle_fast_30d: 0.1        # cycle completes within 30 days
+    big_10k: 0.1               # 10,000 or more moved
+    hub_cross_border: 0.15     # the hub's payout leaves the country
+    hub_many_feeders_5: 0.1
+    same_household: 0.3        # multiplier when every account belongs to one known household
+    min_score: 0.6
+
+# 3.4 Sanctions name matching: fuzzy matching of customer and wire-party names.
+# Missing a sanctioned person is critical, so the threshold is tuned for recall
+# first: the highest score that still catches target_recall of the known name
+# variants in the tuning windows, less a safety margin, never above
+# max_threshold. Name matching learns nothing from data, so it can be tuned on
+# every window except test.
+names:
+  target_recall: 0.95
+  tune_windows: [train, validation]
+  safety_margin: 0.05
+  max_threshold: 0.92
+  min_candidate: 0.70          # pairs below this similarity aren't scored in detail
+  adjust:                      # date of birth and country raise or lower a name score
+    same_dob: 0.05
+    different_dob: -0.25       # strong evidence it is someone else
+    same_year_other_day: -0.10
+    same_country: 0.02
+    different_country: -0.05   # weak evidence: listed people often live outside the listed country
+
+# 3.5 A. Priority for every rule finding and ML flag: a transparent sum, shown
+# next to each item. A missed sanctions screen (critical) on a high-risk
+# customer goes to the top.
+priority:
+  weights: {severity: 0.5, customer_risk: 0.3, anomaly: 0.2}
+  severity_points: {critical: 1.0, high: 0.75, medium: 0.5, low: 0.25}
+  risk_points: {high: 1.0, medium: 0.5, low: 0.2, missing: 0.6}   # no rating on file is treated as fairly risky
+  flag_severity: {name_match: critical, network: high, anomaly: medium}
+
+# 3.5 B. Alert ranking: LightGBM on analyst decisions from the alert history.
+# Trained on the train window, tuned and calibrated on validation, reported on test.
+ranking:
+  seed: 42
+  grid:                        # tried on validation; the best average precision wins
+    num_leaves: [7, 15]
+    n_estimators: [150, 400]
+    learning_rate: [0.03, 0.08]
+  min_child_samples: 20
+  lookback_days: 30            # network, wire-name and rule signals from the 30 days before an alert
+  reasons: 3

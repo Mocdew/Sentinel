@@ -8,7 +8,9 @@ How it works
    exact records expected to fail.
 3. Plant ML-only patterns (mule ring, circular flow, sanctions name variant)
    that no rule should catch; phase 3 models are measured on these.
-4. Shuffle and renumber IDs so planted records can't be spotted by their ID.
+4. Phase 3 (generator_ml): many varied suspicious patterns, legitimate
+   look-alikes (decoys) and an alert history with analyst decisions.
+5. Shuffle and renumber IDs so planted records can't be spotted by their ID.
 
 Every name, account number and sanctions entry is invented.
 """
@@ -18,21 +20,28 @@ import csv
 import json
 import math
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from .config import DataModel, Profile
-from .dataset import LABEL_COLUMNS
+from .config import DataModel, Phase3Config, Profile
+from .dataset import ALERT_TRUTH_COLUMNS, LABEL_COLUMNS
+from .generator_ml import Phase3Plants
 
 FIRST = ["Amina", "Ben", "Chen", "Daniela", "Emeka", "Fatima", "George", "Hana", "Ivan", "Jun", "Kwame",
          "Laura", "Mohammed", "Nadia", "Oscar", "Priya", "Quentin", "Rosa", "Samuel", "Tariq", "Uma",
          "Victor", "Wei", "Ximena", "Yusuf", "Zara", "Aisha", "Bruno", "Chloe", "Diego", "Elena", "Femi",
-         "Grace", "Hiro", "Ines", "Jamal", "Kemi", "Leon", "Maya", "Noah"]
+         "Grace", "Hiro", "Ines", "Jamal", "Kemi", "Leon", "Maya", "Noah", "Omar", "Paula", "Rahul", "Sofia",
+         "Tomas", "Ugo", "Vera", "Wanjiru", "Yara", "Zeynep", "Adam", "Bianca", "Carlos", "Dina", "Eitan", "Freya",
+         "Gabriel", "Helena", "Ikram", "Joao", "Kofi", "Lina", "Marco", "Nora", "Olu", "Pedro", "Rania", "Sven",
+         "Thandi", "Valentina"]
 LAST = ["Adeyemi", "Brown", "Chowdhury", "Diaz", "Eriksen", "Fischer", "Garcia", "Haddad", "Ibrahim",
         "Johnson", "Kim", "Lopez", "Mensah", "Nakamura", "Okafor", "Patel", "Quinn", "Rossi", "Silva",
         "Tanaka", "Usman", "Varga", "Wang", "Xu", "Yilmaz", "Zhou", "Ahmed", "Becker", "Costa", "Dubois",
-        "Evans", "Farouk", "Gomez", "Hughes", "Ivanova", "Jensen", "Khan", "Larsen", "Moreau", "Novak"]
+        "Evans", "Farouk", "Gomez", "Hughes", "Ivanova", "Jensen", "Khan", "Larsen", "Moreau", "Novak", "Osei",
+        "Petrov", "Ramos", "Schmidt", "Torres", "Owusu", "Bianchi", "Castro", "Dimitrov", "Fernandes", "Gupta",
+        "Hassan", "Iyer", "Jovanovic", "Kowalski", "Lindqvist", "Mwangi", "Nguyen", "Oliveira", "Pereira", "Reyes",
+        "Sato", "Toure", "Vasquez", "Weber", "Yamamoto", "Zimmermann", "Achebe", "Banda", "Cohen"]
 BUSINESS = ["Trading", "Logistics", "Foods", "Consulting", "Imports", "Textiles", "Motors", "Pharmacy",
             "Construction", "Electronics", "Farms", "Media"]
 MERCHANTS = ["Grocer", "Fuel Station", "Pharmacy", "Restaurant", "Online Store", "Electronics Shop",
@@ -56,11 +65,16 @@ class Label:
     record_ids: list[str]
     related_ids: list[str]
     description: str
+    ground_truth: str | None = None  # suspicious | legitimate | control_gap (filled in if left out)
+    event_date: date | None = None   # when the pattern is complete (filled in if left out)
+    customers: list[str] = field(default_factory=list)
+    scenario: str | None = None
+    txn_ids: list[str] = field(default_factory=list)
 
 
-class Generator:
+class Generator(Phase3Plants):
     def __init__(self, profile: Profile, model: DataModel, seed: int = 42, as_of: date | None = None,
-                 n_customers: int = 600, days: int = 90, home_country: str = "XX"):
+                 n_customers: int = 1200, days: int = 90, home_country: str = "XX", phase3: Phase3Config | None = None):
         self.p, self.model = profile, model
         self.r = random.Random(seed)
         self.seed, self.as_of, self.days = seed, as_of or date.today(), days
@@ -94,8 +108,14 @@ class Generator:
         self.sanctions: list[dict] = []
         self.stores: list[dict] = []
         self.labels: list[Label] = []
+        self.labels3: list[Label] = []      # phase 3 labels, numbered after the original ones
+        self.alert_truth: list[dict] = []
+        self.plant_customers: set[str] = set()
+        self.background_customers: set[str] = set()
         self._seq = 0
         self._names: set[str] = set()
+        self.phase3 = phase3 or Phase3Config.load()
+        self.alert_real_share, self.analyst_error, self.pending_alerts = 0.14, 0.05, 10
 
     # ------------------------------------------------------------ helpers
     def _tmp(self, kind: str) -> str:
@@ -174,9 +194,9 @@ class Generator:
                 return when
         raise RuntimeError("no quiet time found for a planted payment")
 
-    def label(self, typology, policy_id, check_id, entity, outcome, record_ids, description, related=None):
+    def label(self, typology, policy_id, check_id, entity, outcome, record_ids, description, related=None, **extra):
         self.labels.append(Label(typology, policy_id, check_id, entity, outcome, list(record_ids),
-                                 list(related or record_ids), description))
+                                 list(related or record_ids), description, **extra))
 
     # ------------------------------------------------------------ factories
     def customer(self, *, rel="account_holder", ctype=None, country=None, onboarded=None, risk="auto",
@@ -199,6 +219,8 @@ class Generator:
             "is_pep": pep, "edd_completed_date": onboarded if risk == "high" else None,
             "senior_approval_date": onboarded if pep else None, "last_kyc_review_date": None,
             "last_sanctions_screen_date": self._ago(r.randint(0, self.rescreen - 1)),
+            "date_of_birth": self.as_of - timedelta(days=r.randint(18 * 365, 85 * 365)) if ctype == "individual" else None,
+            "household_id": None,
         }
         if rel == "account_holder":
             cycle_days = self.kyc[risk or "medium"] * 28  # 28 days per month: always inside the cycle
@@ -351,8 +373,11 @@ class Generator:
         self._plant_tm01()
         self._plant_tm02()
         self._plant_ml_patterns()
+        self.plant_phase3()
+        self._resolve_labels()
         self._alerts_and_cases()
         self._record_stores()
+        self._resolve_labels()
         self._verify()
         self._finalise_ids()
         return self
@@ -364,7 +389,7 @@ class Generator:
         policies that depend on patterns across transactions are recomputed here.
         """
         expected: dict[tuple, set[str]] = {}
-        for lb in self.labels:
+        for lb in self.labels + self.labels3:
             if lb.expected_outcome == "fail":
                 expected.setdefault((lb.policy_id, lb.check_id), set()).update(lb.record_ids)
 
@@ -440,6 +465,7 @@ class Generator:
                 self._occasional_activity(c)
                 continue
             holders.append(c)
+            self.background_customers.add(c["customer_id"])
             exited = r.random() < 0.03
             near = c["customer_type"] == "individual" and r.random() < 0.04
             for i in range(1 if r.random() < 0.75 else 2):
@@ -458,6 +484,16 @@ class Generator:
                 c["status"] = "exited"
                 c["last_sanctions_screen_date"] = self._ago(r.randint(30, 300))
 
+        # Households the bank knows about (joint accounts, shared address).
+        people = [c for c in holders if c["customer_type"] == "individual"]
+        r.shuffle(people)
+        i = 0
+        while i < int(len(people) * 0.12):
+            size = r.randint(2, 3)
+            hh = self._tmp("H")
+            for c in people[i:i + size]:
+                c["household_id"] = hh
+            i += size
         # Customers based in high-risk countries, with enhanced due diligence done.
         for _ in range(2):
             c = self.customer(country=r.choice(self.hr), ctype="individual")
@@ -678,7 +714,8 @@ class Generator:
             last = when
         self.wire(hub_c, hub, last + timedelta(days=4), "out", total * 0.95, self._client_name(), "AE")
         self.label("mule_ring", None, None, "accounts", "detect", [hub["account_id"]] + mules,
-                   "Five new accounts each forward one payment to a hub account, which wires the total abroad four days later")
+                   "Five new accounts each forward one payment to a hub account, which wires the total abroad four days later",
+                   event_date=(last + timedelta(days=4)).date())
 
         # Circular flow between three businesses.
         ring = [self._new_holder(ctype="business", risk="low") for _ in range(3)]
@@ -692,13 +729,14 @@ class Generator:
             self.txn(dc, da, when, "transfer_in", amt, counterparty_name=sc["full_name"],
                      counterparty_account=sa["account_id"], counterparty_country=self.home)
         self.label("circular_flow", None, None, "accounts", "detect", [a["account_id"] for _, a in ring],
-                   "Money moves in a circle between three businesses, three days apart")
+                   "Money moves in a circle between three businesses, three days apart", event_date=when.date())
 
         # Customer whose name is a spelling variant of a sanctioned person; screening said "clear".
         target = self.sanctions[0]
         c, a = self._new_holder(ctype="individual")
         self._names.add(self._variant(target["full_name"]))
         c["full_name"] = self._variant(target["full_name"])
+        c["date_of_birth"] = None  # this is the listed person: no other date of birth on file
         self.activity(c, a)
         self.label("sanctions_name_variant", None, None, "customers", "detect", [c["customer_id"]],
                    "Customer name is a one-letter variant of a sanctions list entry",
@@ -714,12 +752,13 @@ class Generator:
                 and c["status"] == "active" and c["customer_id"] in by_cust]
         scenarios = ["large_cash", "high_risk_country", "rapid_movement", "unusual_volume", "name_screening"]
 
-        def alert(created: date, decision: str, decided: date | None, cust=None) -> dict:
+        def alert(created: date, decision: str, decided: date | None, cust=None, scenario=None, txs=None) -> dict:
             cust = cust or r.choice(pool)
-            txs = [t["transaction_id"] for t in by_cust[cust["customer_id"]]
-                   if created - timedelta(days=10) <= t["timestamp"].date() <= created][:3]
+            if txs is None:
+                txs = [t["transaction_id"] for t in by_cust.get(cust["customer_id"], [])
+                       if created - timedelta(days=10) <= t["timestamp"].date() <= created][:3]
             a = {"alert_id": self._tmp("AL"), "created_date": created, "customer_id": cust["customer_id"],
-                 "scenario": r.choice(scenarios), "transaction_ids": txs, "decision": decision,
+                 "scenario": scenario or r.choice(scenarios), "transaction_ids": txs, "decision": decision,
                  "decision_date": decided, "case_id": None}
             self.alerts.append(a)
             return a
@@ -734,25 +773,14 @@ class Generator:
             self.cases.append(cs)
             return cs
 
-        for _ in range(70):
-            created = self._ago(r.randint(1, 85))
-            age = (self.as_of - created).days
-            if age <= 20 and r.random() < 0.4:
-                alert(created, "pending", None)
-                continue
-            decided = created + timedelta(days=r.randint(1, min(25, age)))
-            if decided >= self.as_of:
-                decided = self._ago(1)
-            if r.random() < 0.15:
-                a = alert(created, "suspicious", decided)
-                waited = (self.as_of - decided).days
-                if waited > 25 or r.random() < 0.5:
-                    case(a, r.randint(1, min(25, waited)))
-                else:
-                    case(a, None)  # still inside the reporting deadline
-            else:
-                alert(created, "not_suspicious", decided)
+        for t in by_cust.values():
+            t.sort(key=lambda x: x["timestamp"])
+        background = [c for c in pool if c["customer_id"] in self.background_customers]
+        self.alert_history(alert, case, by_cust, background, self._label_customers)
 
+        # Alerts planted to test the STR-01 controls (not part of the analyst history the models learn from).
+        first_control = len(self.alerts)
+        first_label = len(self.labels)
         for _ in range(2):
             created = self._ago(r.randint(70, 80))
             a = alert(created, "not_suspicious", created + timedelta(days=r.randint(self.sla + 15, self.sla + 30)))
@@ -775,6 +803,42 @@ class Generator:
         cs = case(a, None)
         self.label("report_not_filed", "STR-01", "reports-filed-on-time", "cases", "fail", [cs["case_id"]],
                    "Suspicious case past the reporting deadline with no report filed", related=[cs["case_id"], a["alert_id"]])
+        control_labels = {x: lb for lb in self.labels[first_label:] for x in lb.related_ids}
+        for a in self.alerts[first_control:]:
+            lb = control_labels.get(a["alert_id"]) or control_labels.get(a["case_id"])
+            self.alert_truth.append({"alert": a, "truth": "legitimate", "label": lb, "analyst_correct": None,
+                                     "control_test": True})
+        self._resolve_labels()
+
+    def _label_customers(self, lb: Label) -> list[str]:
+        if lb.customers:
+            return lb.customers
+        out: list[str] = []
+        for x in lb.record_ids + lb.related_ids:
+            cid = self._owner.get(x)
+            if cid and cid not in out:
+                out.append(cid)
+        return out
+
+    def _resolve_labels(self) -> None:
+        """Fill in each label's customers, ground truth and event date where the plant didn't set them."""
+        self._owner = {c["customer_id"]: c["customer_id"] for c in self.customers}
+        self._owner.update({a["account_id"]: a["customer_id"] for a in self.accounts})
+        self._owner.update({t["transaction_id"]: t["customer_id"] for t in self.txns})
+        self._owner.update({a["alert_id"]: a["customer_id"] for a in self.alerts})
+        self._owner.update({c["case_id"]: c["customer_id"] for c in self.cases})
+        when = {t["transaction_id"]: t["timestamp"].date() for t in self.txns}
+        when.update({a["alert_id"]: a["created_date"] for a in self.alerts})
+        when.update({c["case_id"]: c["escalated_date"] for c in self.cases})
+        for lb in self.labels + self.labels3:
+            if lb.ground_truth is None:
+                rule_red_flag = lb.policy_id in ("TM-01", "TM-02")
+                lb.ground_truth = "suspicious" if (rule_red_flag or lb.policy_id is None) else "control_gap"
+            if lb.event_date is None:
+                dates = [when[x] for x in lb.record_ids + lb.related_ids if x in when]
+                lb.event_date = max(dates) if dates else self._ago(1)
+            if not lb.customers:
+                lb.customers = self._label_customers(lb)
 
     def _record_stores(self) -> None:
         rows = [("Core banking", ["transactions", "accounts"], 10, "automatic"),
@@ -812,6 +876,12 @@ class Generator:
         assign(self.cases, "case_id", "CS{:04d}")
         assign(self.sanctions, "entry_id", "S{:03d}")
         assign(self.stores, "store_id", "RS{:02d}")
+        households = []
+        for c in self.customers:
+            if c["household_id"] and c["household_id"] not in households:
+                households.append(c["household_id"])
+        for i, h in enumerate(households, 1):
+            remap[h] = f"H{i:05d}"
 
         def fix(v):
             if isinstance(v, str):
@@ -824,9 +894,11 @@ class Generator:
             for row in table:
                 for k, v in row.items():
                     row[k] = fix(v)
-        for lb in self.labels:
+        for lb in self.labels + self.labels3:
             lb.record_ids = fix(lb.record_ids)
             lb.related_ids = fix(lb.related_ids)
+            lb.customers = fix(lb.customers)
+            lb.txn_ids = fix(lb.txn_ids)
         leftovers = [v for t in (self.customers, self.accounts, self.txns, self.alerts, self.cases)
                      for row in t for v in row.values() if isinstance(v, str) and v.startswith("~")]
         if leftovers:
@@ -864,20 +936,48 @@ class Generator:
                 for row in rows:
                     w.writerow([self._cell(entity, c, row.get(c)) for c in cols])
             counts[entity] = len(rows)
+        labels = self.labels + self.labels3
+        label_ids = {id(lb): f"L{i:03d}" for i, lb in enumerate(labels, 1)}
         with (out_dir / "labels" / "planted_cases.csv").open("w", newline="") as fh:
             w = csv.writer(fh)
             w.writerow(LABEL_COLUMNS)
-            for i, lb in enumerate(self.labels, 1):
-                w.writerow([f"L{i:03d}", lb.typology, lb.policy_id or "", lb.check_id or "", lb.entity,
-                            lb.expected_outcome, ";".join(lb.record_ids), ";".join(lb.related_ids), lb.description])
+            for lb in labels:
+                w.writerow([label_ids[id(lb)], lb.typology, lb.policy_id or "", lb.check_id or "", lb.entity,
+                            lb.expected_outcome, ";".join(lb.record_ids), ";".join(lb.related_ids), lb.description,
+                            lb.ground_truth, lb.event_date.isoformat(), self._split_of(lb.event_date) or ""])
+        with (out_dir / "labels" / "alert_truth.csv").open("w", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(ALERT_TRUTH_COLUMNS)
+            for row in sorted(self.alert_truth, key=lambda x: x["alert"]["alert_id"]):
+                a = row["alert"]
+                ok = row["analyst_correct"]
+                w.writerow([a["alert_id"], row["truth"], label_ids.get(id(row["label"]), "") if row["label"] else "",
+                            "" if ok is None else ("true" if ok else "false"), self._split_of(a["created_date"]) or "",
+                            "true" if row["control_test"] else "false"])
         by_policy: dict[str, int] = {}
-        for lb in self.labels:
+        by_typology: dict[str, int] = {}
+        by_split: dict[str, int] = {}
+        for lb in labels:
             key = lb.policy_id or "ML-only"
             by_policy[key] = by_policy.get(key, 0) + 1
-        manifest = {"generator": "amlengine synthetic v1", "seed": self.seed, "as_of": self.as_of.isoformat(),
+            by_typology[lb.typology] = by_typology.get(lb.typology, 0) + 1
+            sp = self._split_of(lb.event_date) or "none"
+            by_split[sp] = by_split.get(sp, 0) + 1
+        history = [x for x in self.alert_truth if not x["control_test"]]
+        decided = [x for x in history if x["analyst_correct"] is not None]
+        manifest = {"generator": "amlengine synthetic v2", "seed": self.seed, "as_of": self.as_of.isoformat(),
                     "history_days": self.days, "profile": self.p.profile_id, "home_country": self.home,
-                    "currency": self.cur, "row_counts": counts, "labels": len(self.labels),
+                    "currency": self.cur, "row_counts": counts, "labels": len(labels),
                     "labels_by_policy": dict(sorted(by_policy.items())),
+                    "labels_by_typology": dict(sorted(by_typology.items())),
+                    "labels_by_split": dict(sorted(by_split.items())),
+                    "splits": {k: list(v) for k, v in self.phase3.splits.items()},
+                    "alert_history": {
+                        "alerts": len(history),
+                        "real": sum(x["truth"] == "suspicious" for x in history),
+                        "real_share": round(sum(x["truth"] == "suspicious" for x in history) / max(1, len(history)), 4),
+                        "pending": len(history) - len(decided),
+                        "analyst_error_rate": round(sum(not x["analyst_correct"] for x in decided) / max(1, len(decided)), 4)},
                     "note": "All names, accounts and sanctions entries are fictitious."}
         (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
         return manifest
