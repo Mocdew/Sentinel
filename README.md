@@ -260,6 +260,7 @@ Every command below starts with `.venv/bin/amlengine`.
 | Copy new runs into the dashboard database | `dashboard load` |
 | Add a user (asks for a 12+ character password) | `dashboard users add "A. Analyst" analyst` |
 | List users | `dashboard users list` |
+| Remove a user | `dashboard users remove "A. Analyst"` |
 | Start it at http://localhost:8501 (this computer only) | `dashboard serve` |
 | Run Gate 5 (in a temporary folder) | `dashboard gate` |
 
@@ -288,10 +289,10 @@ Sentinel/
 │   ├── policy_catalogue.md      Generated review pack with sign-off lines
 │   ├── bank_readiness.md        What a real bank deployment needs beyond the demo
 │   └── models/                  One card per model version + validation/ reports
-├── data/synthetic/           🧪 Generated dataset (seed 42, in version control)
-├── tests/                    ✅ Tests, including independent label-vs-data checks
+├── tests/                    ✅ 226 tests, including independent label-vs-data checks
 │
 │   ── not kept in version control ──
+├── data/synthetic/              🧪 Generated dataset (seed 42); rebuild with `amlengine generate --as-of 2026-11-28`
 ├── models/                      Saved model files (each hash is in its card and the audit log)
 ├── reports/<run>/               report.md, findings.csv, results.json, evaluation.md
 ├── audit/audit_log.jsonl        The tamper-evident log
@@ -305,8 +306,9 @@ Sentinel/
 
 ### The synthetic dataset
 
-`generate` builds a pretend bank: about **650 customers, 750 accounts and 45,000 transactions over 90 days**,
-plus alerts, cases, a fictitious sanctions list and record stores.
+`generate` (seed 42) builds a pretend bank: **1,713 customers, 1,951 accounts and 112,566 transactions over 90 days**,
+plus 1,770 alerts with analyst decisions, cases, a fictitious sanctions list and record stores.
+It isn't kept in version control; the same command always rebuilds the same data.
 
 It works like a "spot the difference" puzzle:
 
@@ -314,6 +316,9 @@ It works like a "spot the difference" puzzle:
 - **Problems are planted** on fresh customers and listed in `labels/planted_cases.csv`:
   - `record_ids` — the exact records each check should fail (or flag)
   - `expected_outcome` — `fail`, `insufficient_evidence` (data missing), or `detect` (ML-only patterns)
+- **220 labelled cases** in all: 135 suspicious patterns (policy breaches, mule rings, circular flows,
+  sanctions name variants, structuring and pass-through), 39 control gaps, and 46 decoys that look
+  suspicious but aren't (payroll, family transfers, seasonal cash, a namesake), used to measure false alarms.
 - **IDs are shuffled**, so planted records can't be spotted by their number.
 - `labels/alert_truth.csv` holds the real answer behind each alert, kept out of `alerts.csv`.
 
