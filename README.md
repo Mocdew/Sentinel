@@ -190,7 +190,7 @@ uv venv -p 3.12 .venv && uv pip install -p .venv/bin/python -e ".[dev]"
 **2. Make some data and check it**
 
 ```bash
-.venv/bin/amlengine generate --as-of 2026-11-28     # build data/synthetic/
+.venv/bin/amlengine generate --as-of 2026-11-28     # rebuild data/ (already in the repo; same result)
 .venv/bin/amlengine assess --include-drafts         # run all 12 policies (a test run)
 .venv/bin/amlengine evaluate                        # did it catch every planted case?
 ```
@@ -289,10 +289,11 @@ Sentinel/
 │   ├── policy_catalogue.md      Generated review pack with sign-off lines
 │   ├── bank_readiness.md        What a real bank deployment needs beyond the demo
 │   └── models/                  One card per model version + validation/ reports
-├── tests/                    ✅ 226 tests, including independent label-vs-data checks
+├── data/                     🧪 The seed-42 dataset with its labels (labels/); rebuild with `amlengine generate --as-of 2026-11-28`
+├── tests/                    ✅ 227 tests, including independent label-vs-data checks
 │
 │   ── not kept in version control ──
-├── data/synthetic/              🧪 Generated dataset (seed 42); rebuild with `amlengine generate --as-of 2026-11-28`
+├── data/feedback/               Analyst decisions recorded with `amlengine feedback`
 ├── models/                      Saved model files (each hash is in its card and the audit log)
 ├── reports/<run>/               report.md, findings.csv, results.json, evaluation.md
 ├── audit/audit_log.jsonl        The tamper-evident log
@@ -308,7 +309,7 @@ Sentinel/
 
 `generate` (seed 42) builds a pretend bank: **1,713 customers, 1,951 accounts and 112,566 transactions over 90 days**,
 plus 1,770 alerts with analyst decisions, cases, a fictitious sanctions list and record stores.
-It isn't kept in version control; the same command always rebuilds the same data.
+It is kept in version control in `data/`, so a fresh clone is ready to run; the same command always rebuilds the same data.
 
 It works like a "spot the difference" puzzle:
 

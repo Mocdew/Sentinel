@@ -34,7 +34,7 @@ from .generator import generate
 from .policies import validate_policies
 from .runner import RunError, run_assessment
 
-DEFAULT_DATA = ROOT / "data" / "synthetic"
+DEFAULT_DATA = ROOT / "data"
 DEFAULT_REPORTS = ROOT / "reports"
 DEFAULT_AUDIT = ROOT / "audit" / "audit_log.jsonl"
 

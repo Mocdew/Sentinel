@@ -8,7 +8,7 @@
 database_url: sqlite:///dashboard/sentinel.db
 users_file: dashboard/users.yaml      # who may sign in, with which role (git-ignored; see `amlengine dashboard users`)
 reports_dir: reports
-data_dir: data/synthetic
+data_dir: data
 evidence_connector: file_export       # where customer records come from; a bank would add its own connector
 export_dir: dashboard/exports         # evidence packs for auditors
 session_minutes: 30                   # signed out after this long without activity
