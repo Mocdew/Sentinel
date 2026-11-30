@@ -1,0 +1,41 @@
+entry_id,list_name,full_name,aliases,entity_type,country,date_of_birth,listed_date
+S001,SYNTHETIC-UN,Kovstan Drarax,Drarax Kovstan,individual,CN,1953-11-08,2025-04-06
+S002,SYNTHETIC-UN,Raxstan Ulrax,,individual,FR,1984-03-15,2020-03-16
+S003,SYNTHETIC-UN,Nervek Draol,Draol Nervek,individual,KP,1957-09-09,2020-01-29
+S004,SYNTHETIC-UN,Dradez Kaltem,,individual,IR,1974-06-22,2022-02-14
+S005,SYNTHETIC-UN,Ethsha Yarvos,,individual,GB,1987-01-24,2025-01-14
+S006,SYNTHETIC-UN,Temner Torvos,Torvos Temner,individual,KE,1960-08-09,2025-09-06
+S007,SYNTHETIC-UN,Olbax Stangul,,individual,BR,1984-01-12,2026-05-05
+S008,SYNTHETIC-UN,Raxsha Dezstan,,individual,US,1956-04-02,2025-12-11
+S009,SYNTHETIC-UN,Dezrin Kovfen,,individual,TR,1970-09-12,2020-05-09
+S010,SYNTHETIC-UN,Kaltem Olvek,,individual,ZA,1974-02-27,2025-12-07
+S011,SYNTHETIC-UN,Ethstan Baxvos,Baxvos Ethstan,individual,TR,1977-07-21,2025-01-01
+S012,SYNTHETIC-UN,Gulgul Kalul,Kalul Gulgul,individual,FR,1951-02-07,2019-12-30
+S013,SYNTHETIC-UN,Kovzor Dezrax,Dezrax Kovzor,individual,MX,1962-06-22,2022-07-28
+S014,SYNTHETIC-UN,Voskov Temdez,Temdez Voskov,individual,KE,1982-02-19,2026-03-14
+S015,SYNTHETIC-UN,Ethvek Torbax,Torbax Ethvek,individual,IN,1961-04-07,2020-06-19
+S016,SYNTHETIC-UN,Temtor Kalkov,Kalkov Temtor,individual,MX,1971-11-13,2025-03-23
+S017,SYNTHETIC-UN,Vosmir Ethrax,,individual,BR,1950-04-05,2020-04-09
+S018,SYNTHETIC-UN,Neryar Baxgul,Baxgul Neryar,individual,SG,1971-09-15,2021-02-10
+S019,SYNTHETIC-UN,Quool Vekstan,Vekstan Quool,individual,NG,1978-09-18,2019-03-13
+S020,SYNTHETIC-UN,Nerfen Olbax,Olbax Nerfen,individual,MX,1967-02-17,2020-11-22
+S021,SYNTHETIC-UN,Vosdez Draul,,individual,IR,1963-06-25,2023-11-02
+S022,SYNTHETIC-UN,Kovtor Stanrin,Stanrin Kovtor,individual,MX,1954-07-21,2026-10-16
+S023,SYNTHETIC-UN,Raxraxvos Shipping,,entity,KP,,2025-08-20
+S024,SYNTHETIC-UN,Kovrinkov Shipping,,entity,SG,,2022-08-20
+S025,SYNTHETIC-UN,Zordezlim Holdings,,entity,KE,,2021-05-07
+S026,SYNTHETIC-UN,Drastangul Minerals,,entity,CN,,2026-03-06
+S027,SYNTHETIC-UN,Ethyarol Holdings,,entity,PH,,2026-01-19
+S028,SYNTHETIC-UN,Dezmirmir Group,,entity,IR,,2024-12-22
+S029,SYNTHETIC-UN,Voslimfen Group,,entity,IN,,2020-10-12
+S030,SYNTHETIC-UN,Raxtemkal Minerals,,entity,US,,2019-04-18
+S031,SYNTHETIC-UN,Limkal Oleth Quool,,individual,PH,1976-05-13,2019-04-17
+S032,SYNTHETIC-UN,Raxsha Torvek Raxkov,,individual,DE,1960-02-12,2025-08-02
+S033,SYNTHETIC-UN,Fenfen Raxul Quoeth,,individual,BR,1969-05-07,2024-10-11
+S034,SYNTHETIC-UN,Quoul Kovul Baxquo,,individual,NG,1951-10-06,2022-01-15
+S035,SYNTHETIC-UN,Mirrax Koveth Yarquo,Yarquo Koveth Mirrax,individual,FR,1962-04-12,2026-06-08
+S036,SYNTHETIC-UN,Gulrax Rinul Veklim,,individual,MX,1966-05-08,2021-07-29
+S037,SYNTHETIC-UN,Ethbax Gulrin Mirrin,Mirrin Gulrin Ethbax,individual,GB,1956-12-20,2023-07-07
+S038,SYNTHETIC-UN,Mirmir Oltem Miryar,Miryar Oltem Mirmir,individual,SG,1972-11-27,2019-12-27
+S039,SYNTHETIC-UN,Veklim Quoeth Shadra,,individual,MM,1977-02-19,2022-02-10
+S040,SYNTHETIC-UN,Ethul Shalim Ulgul,,individual,IN,1954-05-16,2022-06-07

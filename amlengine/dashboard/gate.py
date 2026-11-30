@@ -20,9 +20,22 @@ from pathlib import Path
 
 from ..audit import AuditLog
 from ..config import DEFAULT_POLICIES, ROOT
+from ..data import file_sha256
 from . import access, connectors, db, services as sv
 from .demo import build_world
 from .settings import DEFAULT_DASHBOARD, Settings
+
+def _run_data_dir(run_data: dict, current: Path) -> Path | None:
+    """Where a run's dataset is now: the recorded path if it still exists, else the configured
+    data folder, but only if every file hash the run recorded matches it (the same data, moved)."""
+    recorded = Path(run_data["path"])
+    if recorded.exists():
+        return recorded
+    hashes = run_data.get("file_hashes") or {}
+    if hashes and all((current / name).exists() and file_sha256(current / name) == h for name, h in hashes.items()):
+        return current
+    return None
+
 
 APP = str(Path(__file__).with_name("app.py"))
 PW = "gate five test password"
@@ -187,9 +200,13 @@ def run_gate5(*, work: Path | None = None, dashboard_config: Path = DEFAULT_DASH
     runs = sorted(p for p in real.reports_dir.glob("run-*") if (p / "ml_run.json").exists())
     if runs:
         rd = runs[-1]
-        data_path = Path(json.loads((rd / "results.json").read_text())["data"]["path"])
-        ev = evaluate_run(rd, data_path / "labels" / "planted_cases.csv")
-        check("Gate 2 still passes on the latest ML run", ev["gate_passed"], f"{rd.name}: {ev['caught']} of {ev['planted']}")
+        data_path = _run_data_dir(json.loads((rd / "results.json").read_text())["data"], real.data_dir)
+        if data_path is None:
+            check("Gate 2 still passes on the latest ML run", False,
+                  f"{rd.name}: its dataset is no longer at the recorded path, and {real.data_dir} does not match its hashes")
+        else:
+            ev = evaluate_run(rd, data_path / "labels" / "planted_cases.csv")
+            check("Gate 2 still passes on the latest ML run", ev["gate_passed"], f"{rd.name}: {ev['caught']} of {ev['planted']}")
         g3 = gate3(rd, real.phase3_path)
         check("Gate 3 still passes on the latest ML run", bool(g3) and g3["verdict"]["passed"], rd.name)
     else:

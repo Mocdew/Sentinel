@@ -1,0 +1,7 @@
+store_id,system_name,record_types,retention_years,deletion_mode
+RS01,Core banking,transactions;accounts,10.00,automatic
+RS02,Payments hub,wire transfers,7.00,automatic
+RS03,KYC document store,customer due diligence,7.00,manual
+RS04,Case management,alerts;cases;reports,10.00,manual
+RS05,Sanctions screening log,screening results,6.00,automatic
+RS06,Card transactions archive,card payments,3.00,automatic
