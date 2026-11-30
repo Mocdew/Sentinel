@@ -1,0 +1,501 @@
+import { ArrowLeftIcon } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Seal, Stamp } from "@/components/seal";
+import type { SessionUser } from "@/components/sign-in";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Kbd } from "@/components/ui/kbd";
+import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Switch } from "@/components/ui/switch";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { toastManager } from "@/components/ui/toast";
+import { dateTime, humanize, money, runLabel, shortDate, sourceLabel } from "@/lib/format";
+import { type Detail, type HistoryRow, type QueueItem, snapshot } from "@/lib/snapshot";
+import { cn } from "@/lib/utils";
+
+type Action = "true_positive" | "false_positive" | "escalate" | "note";
+const STATUS: Record<Exclude<Action, "note">, string> = {
+  escalate: "Escalated",
+  false_positive: "False positive",
+  true_positive: "True positive",
+};
+
+const nameOf = (q: QueueItem) => String(snapshot.details[q.item_id]?.customer?.full_name ?? q.customer_id);
+
+export function QueueScreen({ user, onCount }: { user: SessionUser; onCount: (n: number) => void }) {
+  const run = snapshot.queue_runs.find((r) => r.run_id === snapshot.queue_run_id);
+  const [overrides, setOverrides] = useState<Record<string, { status: string; history: HistoryRow[] }>>({});
+  const [showDecided, setShowDecided] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    snapshot.queue.find((q) => q.status === "Open")?.item_id ?? null,
+  );
+  const [fresh, setFresh] = useState<string | null>(null);
+  const [mobileDetail, setMobileDetail] = useState(false);
+
+  const all = useMemo(
+    () => snapshot.queue.map((q) => ({ ...q, status: overrides[q.item_id]?.status ?? q.status })),
+    [overrides],
+  );
+  const items = all.filter(
+    (q) => showDecided || q.status === "Open" || q.status === "Escalated" || q.item_id === fresh,
+  );
+  const openCount = all.filter((q) => q.status === "Open").length;
+  useEffect(() => onCount(openCount), [onCount, openCount]);
+  const selected = items.find((q) => q.item_id === selectedId) ?? items[0];
+
+  const move = useCallback(
+    (step: number) => {
+      if (!items.length) return;
+      const i = Math.max(0, items.findIndex((q) => q.item_id === selected?.item_id));
+      setSelectedId(items[Math.min(items.length - 1, Math.max(0, i + step))].item_id);
+      setFresh(null);
+    },
+    [items, selected],
+  );
+
+  function act(item: QueueItem, action: Action, note: string) {
+    const row: HistoryRow = { action, actor: user.name, note, ts: new Date().toISOString() };
+    setOverrides((o) => ({
+      ...o,
+      [item.item_id]: {
+        history: [...(o[item.item_id]?.history ?? []), row],
+        status: action === "note" ? (o[item.item_id]?.status ?? item.status) : STATUS[action],
+      },
+    }));
+    if (action === "note") {
+      toastManager.add({ description: `On ${nameOf(item)}'s case.`, title: "Note added", type: "success" });
+      return;
+    }
+    setFresh(item.item_id);
+    if (action !== "escalate") {
+      const next = all.find((q) => q.status === "Open" && q.item_id !== item.item_id && q.rank > item.rank);
+      if (next)
+        setTimeout(() => {
+          setSelectedId(next.item_id);
+          setFresh(null);
+        }, 900);
+    }
+  }
+
+  return (
+    <div className="grid h-[calc(100svh-3.5rem)] min-h-0 lg:grid-cols-[21rem_minmax(0,1fr)]">
+      <aside className={cn("flex min-h-0 flex-col border-e", mobileDetail && "max-lg:hidden")}>
+        <div className="flex flex-col gap-3 border-b px-5 pt-5 pb-4">
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="font-display text-2xl">
+              {openCount} <span className="text-base text-muted-foreground">open</span>
+            </p>
+            {run?.includes_drafts && <Badge variant="warning">Test run</Badge>}
+          </div>
+          <p className="text-muted-foreground text-xs">
+            Run of {run ? runLabel(run.run_id) : "–"}, data as of {run ? shortDate(run.as_of) : "–"}. Ranked by
+            likelihood.
+          </p>
+          <div className="flex items-center justify-between">
+            <Label className="font-normal text-muted-foreground text-xs" htmlFor="show-decided">
+              Show decided items
+            </Label>
+            <Switch checked={showDecided} id="show-decided" onCheckedChange={setShowDecided} />
+          </div>
+        </div>
+        <ScrollArea className="min-h-0 flex-1">
+          <ol aria-label="Alert queue">
+            {items.map((q) => {
+              const active = q.item_id === selected?.item_id;
+              return (
+                <li key={q.item_id}>
+                  <button
+                    aria-current={active || undefined}
+                    className={cn(
+                      "grid w-full grid-cols-[2rem_minmax(0,1fr)_auto] items-baseline gap-x-2 border-b px-5 py-3 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent",
+                      active && "bg-bond shadow-[inset_3px_0_0_var(--intaglio)] hover:bg-bond",
+                    )}
+                    onClick={() => {
+                      setSelectedId(q.item_id);
+                      setFresh(null);
+                      setMobileDetail(true);
+                    }}
+                    type="button"
+                  >
+                    <span className="text-muted-foreground text-sm">{q.rank}</span>
+                    <span className="truncate font-medium">{nameOf(q)}</span>
+                    <span className="text-sm">{Math.round(q.probability * 100)}%</span>
+                    <span />
+                    <span className="truncate text-muted-foreground text-xs">{sourceLabel(q.source)}</span>
+                    <span className="text-end text-muted-foreground text-xs">
+                      {q.status === "Open" ? shortDate(q.day) : <span className="text-foreground">{q.status}</span>}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          {!items.length && (
+            <div className="px-5 py-12">
+              <p className="font-display">Queue cleared</p>
+              <p className="mt-1 text-muted-foreground text-sm">Every item above the review cut-off has a decision.</p>
+            </div>
+          )}
+        </ScrollArea>
+        <div className="hidden items-center gap-4 border-t px-5 py-2.5 text-muted-foreground text-xs lg:flex">
+          <span className="flex items-center gap-1">
+            <Kbd>J</Kbd>
+            <Kbd>K</Kbd> move
+          </span>
+          <span className="flex items-center gap-1">
+            <Kbd>T</Kbd>
+            <Kbd>F</Kbd>
+            <Kbd>E</Kbd> decide
+          </span>
+        </div>
+      </aside>
+
+      <section className={cn("min-h-0 min-w-0", !mobileDetail && "max-lg:hidden")}>
+        {selected ? (
+          <CaseFile
+            detail={snapshot.details[selected.item_id]}
+            extraHistory={overrides[selected.item_id]?.history ?? []}
+            fresh={fresh === selected.item_id}
+            item={selected}
+            key={selected.item_id}
+            onAct={act}
+            onBack={() => setMobileDetail(false)}
+            onMove={move}
+          />
+        ) : null}
+      </section>
+    </div>
+  );
+}
+
+function CaseFile({
+  item,
+  detail,
+  extraHistory,
+  fresh,
+  onAct,
+  onMove,
+  onBack,
+}: {
+  item: QueueItem;
+  detail: Detail;
+  extraHistory: HistoryRow[];
+  fresh: boolean;
+  onAct: (item: QueueItem, action: Action, note: string) => void;
+  onMove: (step: number) => void;
+  onBack: () => void;
+}) {
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+  const articleRef = useRef<HTMLElement>(null);
+  const c = detail.customer;
+  const history = [...detail.history, ...extraHistory];
+  const decided = item.status !== "Open";
+
+  const decide = useCallback(
+    (action: Action) => {
+      if ((action === "escalate" || action === "note") && !note.trim()) {
+        setError(action === "escalate" ? "Write what you found before you escalate." : "Write the note first.");
+        noteRef.current?.focus();
+        return;
+      }
+      onAct(item, action, note.trim());
+      if (action !== "note") {
+        // Bring the header back into view so the stamp is seen, even when deciding from far down the file.
+        const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        articleRef.current?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+      }
+      setNote("");
+      setError(null);
+    },
+    [item, note, onAct],
+  );
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const t = e.target as HTMLElement;
+      if (e.metaKey || e.ctrlKey || e.altKey || t.closest("input, textarea, [contenteditable], [role=menu]")) return;
+      const k = e.key.toLowerCase();
+      if (k === "j") onMove(1);
+      else if (k === "k") onMove(-1);
+      else if (k === "t") decide("true_positive");
+      else if (k === "f") decide("false_positive");
+      else if (k === "e") decide("escalate");
+      else return;
+      e.preventDefault();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [decide, onMove]);
+
+  const facts: [string, string][] = [
+    ["Raised by", sourceLabel(item.source)],
+    ["Activity on", shortDate(item.day)],
+    ["Rank", String(item.rank)],
+    ...(c
+      ? ([
+          ["Customer type", humanize(String(c.customer_type))],
+          ["Risk rating", humanize(String(c.risk_rating))],
+          ["Politically exposed", c.is_pep ? "Yes" : "No"],
+        ] as [string, string][])
+      : []),
+  ];
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="mx-auto max-w-4xl p-4 lg:p-8">
+          <Button className="mb-3 lg:hidden" onClick={onBack} size="sm" variant="ghost">
+            <ArrowLeftIcon aria-hidden="true" />
+            Queue
+          </Button>
+          <article className="scroll-mt-4 rounded-[10px] border bg-bond" ref={articleRef}>
+            <header className="relative flex flex-col gap-6 p-6 sm:flex-row sm:items-center sm:p-8">
+              <div className="relative grid place-items-center self-start">
+                <Seal label={`Likelihood ${Math.round(item.probability * 100)}%`} seed={item.customer_id} size={132} value={item.probability} />
+                <span
+                  aria-hidden="true"
+                  className={cn("absolute font-display text-xl", item.probability >= 0.8 ? "text-seal" : "text-intaglio")}
+                >
+                  {Math.round(item.probability * 100)}
+                </span>
+              </div>
+              <div className="flex min-w-0 flex-1 flex-col gap-4">
+                <div>
+                  <h2 className="text-3xl leading-tight">{String(c?.full_name ?? item.customer_id)}</h2>
+                  <p className="mt-1 text-muted-foreground text-sm">
+                    Customer {item.customer_id}, likelihood {Math.round(item.probability * 100)} in 100
+                  </p>
+                </div>
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
+                  {facts.map(([k, v]) => (
+                    <div key={k}>
+                      <dt className="text-muted-foreground text-xs">{k}</dt>
+                      <dd className={cn(k === "Risk rating" && v === "High" && "text-seal")}>{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+              {decided && (
+                <div className="absolute end-6 top-6 sm:end-8 sm:top-8">
+                  <Stamp fresh={fresh} tone={item.status === "False positive" ? "intaglio" : "seal"}>
+                    {item.status}
+                  </Stamp>
+                </div>
+              )}
+            </header>
+
+            <section className="border-t px-6 py-6 sm:px-8">
+              <h3 className="text-base">Why it is here</h3>
+              <ol className="mt-3 flex list-none flex-col gap-2.5 text-sm [counter-reset:reason]">
+                {(item.reasons ?? []).map((r) => (
+                  <li
+                    className="grid grid-cols-[1.5rem_1fr] before:text-muted-foreground before:content-[counter(reason)] before:[counter-increment:reason]"
+                    key={r}
+                  >
+                    {r}
+                  </li>
+                ))}
+              </ol>
+            </section>
+
+            <Tabs className="border-t" defaultValue="evidence">
+              <div className="overflow-x-auto [scrollbar-width:none]">
+                <TabsList className="px-6 sm:px-8" variant="underline">
+                  <TabsTab value="evidence">Evidence</TabsTab>
+                  <TabsTab value="statement">Statement</TabsTab>
+                  <TabsTab value="profile">Profile</TabsTab>
+                  <TabsTab value="history">History {history.length ? `(${history.length})` : ""}</TabsTab>
+                </TabsList>
+              </div>
+
+              <TabsPanel className="px-6 pb-6 sm:px-8" value="evidence">
+                <Evidence detail={detail} />
+              </TabsPanel>
+              <TabsPanel className="pb-2" value="statement">
+                <Statement detail={detail} />
+              </TabsPanel>
+              <TabsPanel className="px-6 pt-5 pb-6 sm:px-8" value="profile">
+                {c ? (
+                  <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
+                    {(
+                      [
+                        ["Country", c.country],
+                        ["Onboarded", c.onboarded_date],
+                        ["Identity verified", c.id_verified_date],
+                        ["Last KYC review", c.last_kyc_review_date],
+                        ["Enhanced due diligence", c.edd_completed_date ?? "Not done"],
+                        ["Senior approval", c.senior_approval_date ?? "None"],
+                        ["Last sanctions screen", c.last_sanctions_screen_date],
+                        ["Accounts", detail.accounts.map((a) => `${a.account_id} (${humanize(String(a.product))})`).join(", ")],
+                      ] as [string, unknown][]
+                    ).map(([k, v]) => (
+                      <div className="flex justify-between gap-4 border-b py-2" key={k}>
+                        <dt className="text-muted-foreground">{k}</dt>
+                        <dd className="text-end">{String(v ?? "–")}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : (
+                  <p className="text-muted-foreground text-sm">Your role doesn't see customer records.</p>
+                )}
+              </TabsPanel>
+              <TabsPanel className="px-6 pt-5 pb-6 sm:px-8" value="history">
+                {history.length ? (
+                  <ol className="flex flex-col">
+                    {history.map((h) => (
+                      <li className="grid grid-cols-[8rem_1fr] gap-4 border-b py-3 text-sm" key={h.ts + h.action}>
+                        <span className="text-muted-foreground">{dateTime(h.ts)}</span>
+                        <span>
+                          {h.actor} marked it {humanize(h.action).toLowerCase()}
+                          {h.note && <span className="mt-1 block text-muted-foreground">{h.note}</span>}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="text-muted-foreground text-sm">No decisions or notes yet.</p>
+                )}
+              </TabsPanel>
+            </Tabs>
+          </article>
+        </div>
+      </ScrollArea>
+
+      <div className="border-t bg-background px-4 py-4 lg:px-8">
+        <div className="mx-auto flex max-w-4xl flex-col gap-3 sm:flex-row sm:items-start">
+          <Field className="flex-1" invalid={!!error} name="note">
+            <FieldLabel className="sr-only">Note</FieldLabel>
+            <Textarea
+              onChange={(e) => {
+                setNote(e.target.value);
+                setError(null);
+              }}
+              placeholder="What you checked and found. Needed to escalate."
+              ref={noteRef}
+              rows={2}
+              value={note}
+            />
+            {error && <FieldError match>{error}</FieldError>}
+          </Field>
+          <div className="grid grid-cols-2 gap-2 sm:w-80">
+            <Button className="col-span-2" onClick={() => decide("escalate")}>
+              Escalate
+              <Kbd className="ms-auto hidden bg-primary-foreground/16 text-primary-foreground sm:inline-flex">E</Kbd>
+            </Button>
+            <Button onClick={() => decide("true_positive")} variant="outline">
+              True positive
+              <Kbd className="ms-auto hidden sm:inline-flex">T</Kbd>
+            </Button>
+            <Button onClick={() => decide("false_positive")} variant="outline">
+              False positive
+              <Kbd className="ms-auto hidden sm:inline-flex">F</Kbd>
+            </Button>
+            <Button className="col-span-2" onClick={() => decide("note")} size="sm" variant="ghost">
+              Add note only
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Evidence({ detail }: { detail: Detail }) {
+  const entries = [
+    ...detail.flags.map((f) => ({
+      key: f.flag_id,
+      reasons: f.reasons ?? [],
+      score: f.score,
+      sub: `Model ${f.model}, ${shortDate(f.date)}`,
+      title: `${humanize(f.source)} model`,
+    })),
+    ...detail.findings.map((f) => ({
+      key: `${f.policy_id}-${f.message}`,
+      reasons: f.reasons?.length ? f.reasons : [f.message],
+      score: undefined,
+      sub: `Policy ${f.policy_id}, severity ${f.severity}`,
+      title: snapshot.policy_titles[f.policy_id] ?? f.policy_id,
+    })),
+    ...detail.alerts.map((a) => ({
+      key: a.alert_id,
+      reasons: [`Decided ${humanize(a.decision).toLowerCase()}${a.case_id ? `, case ${a.case_id}` : ""}.`],
+      score: undefined,
+      sub: `Alert ${a.alert_id}, raised ${shortDate(a.created_date)}`,
+      title: `${humanize(a.scenario)} alert`,
+    })),
+  ];
+  if (!entries.length)
+    return <p className="pt-5 text-muted-foreground text-sm">No rule findings or model flags on this customer.</p>;
+  return (
+    <div className="flex flex-col">
+      {entries.map((e) => (
+        <section className="border-b py-5 last:border-b-0" key={e.key}>
+          <div className="flex items-baseline justify-between gap-4">
+            <h4 className="font-display text-sm">{e.title}</h4>
+            {e.score != null && (
+              <span className={cn("text-sm", e.score >= 0.8 ? "text-seal" : "text-foreground")}>
+                score {e.score.toFixed(2)}
+              </span>
+            )}
+          </div>
+          <p className="text-muted-foreground text-xs">{e.sub}</p>
+          <ul className="mt-2.5 flex flex-col gap-1.5 text-sm">
+            {e.reasons.map((r) => (
+              <li className="border-guilloche border-s-2 ps-3" key={r}>
+                {r}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function Statement({ detail }: { detail: Detail }) {
+  const tx = detail.transactions;
+  const totalIn = tx.filter((t) => t.direction === "in").reduce((s, t) => s + t.amount, 0);
+  const totalOut = tx.filter((t) => t.direction === "out").reduce((s, t) => s + t.amount, 0);
+  if (!tx.length) return <p className="px-6 pt-5 text-muted-foreground text-sm sm:px-8">No transactions on file.</p>;
+  return (
+    <div className="overflow-x-auto">
+      <Table>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead className="ps-6 sm:ps-8">Date</TableHead>
+            <TableHead>Description</TableHead>
+            <TableHead className="text-end">Paid in</TableHead>
+            <TableHead className="pe-6 text-end sm:pe-8">Paid out</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {tx.map((t) => (
+            <TableRow key={t.transaction_id}>
+              <TableCell className="ps-6 text-muted-foreground sm:ps-8">{dateTime(t.timestamp)}</TableCell>
+              <TableCell>
+                {humanize(t.type)}
+                {t.counterparty_name ? `, ${t.counterparty_name}` : ""}
+                {t.cross_border && <span className="ms-2 text-info-foreground text-xs">abroad, {t.counterparty_country}</span>}
+              </TableCell>
+              <TableCell className="text-end text-intaglio">{t.direction === "in" ? money(t.amount, t.currency) : ""}</TableCell>
+              <TableCell className="pe-6 text-end sm:pe-8">{t.direction === "out" ? money(t.amount, t.currency) : ""}</TableCell>
+            </TableRow>
+          ))}
+          <TableRow className="font-medium hover:bg-transparent">
+            <TableCell className="ps-6 sm:ps-8" colSpan={2}>
+              Total, last {tx.length} transactions
+            </TableCell>
+            <TableCell className="text-end text-intaglio">{money(totalIn)}</TableCell>
+            <TableCell className="pe-6 text-end sm:pe-8">{money(totalOut)}</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    </div>
+  );
+}

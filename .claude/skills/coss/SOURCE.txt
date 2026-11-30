@@ -1,0 +1,2 @@
+Source: https://github.com/cosscom/ui (apps/ui/skills), commit 106c20b, MIT.
+Installed by copying the folder instead of `npx skills add cosscom/ui`.

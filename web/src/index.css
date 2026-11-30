@@ -1,0 +1,250 @@
+@import "tailwindcss";
+@import "@fontsource-variable/archivo/wdth.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+    --animate-stamp: stamp 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+    --color-paper: var(--paper);
+    --color-ink: var(--ink);
+    --color-intaglio: var(--intaglio);
+    --color-guilloche: var(--guilloche);
+    --color-seal: var(--seal);
+    --color-bond: var(--bond);
+    --animate-skeleton: skeleton 2s -1s infinite linear;
+    --animate-toast-success-odd: toast-success-odd 0.32s cubic-bezier(0.5, 1, 0.89, 1);
+    --animate-toast-success-even: toast-success-even 0.32s cubic-bezier(0.5, 1, 0.89, 1);
+    --animate-toast-error-odd: toast-error-odd 0.28s cubic-bezier(0.5, 1, 0.89, 1);
+    --animate-toast-error-even: toast-error-even 0.28s cubic-bezier(0.5, 1, 0.89, 1);
+    --animate-caret-blink: 1s ease-out infinite caret-blink;
+    --font-heading: 'Archivo Variable', sans-serif;
+    --font-mono: 'Archivo Variable', sans-serif;
+    --font-sans: 'Archivo Variable', sans-serif;
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar: var(--sidebar);
+    --color-code-highlight: var(--code-highlight);
+    --code-foreground: var(--code-foreground);
+    --color-code: var(--code);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-ring: var(--ring);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-input: var(--input);
+    --color-foreground: var(--foreground);
+    --color-destructive: var(--destructive);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-border: var(--border);
+    --color-background: var(--background);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-warning-foreground: var(--warning-foreground);
+    --color-warning: var(--warning);
+    --color-success-foreground: var(--success-foreground);
+    --color-success: var(--success);
+    --color-info-foreground: var(--info-foreground);
+    --color-info: var(--info);
+    --color-destructive-foreground: var(--destructive-foreground);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+  @keyframes skeleton {
+  to {
+    background-position: -200% 0;
+        }
+    }
+  @keyframes toast-success-odd {
+  0% {
+    scale: 1;
+        }
+  30% {
+    scale: 1.025;
+        }
+  60% {
+    scale: 0.99;
+        }
+  100% {
+    scale: 1;
+        }
+    }
+  @keyframes toast-error-odd {
+  0% {
+    translate: 0 0;
+        }
+  25% {
+    translate: -3px 0;
+        }
+  50% {
+    translate: 3px 0;
+        }
+  75% {
+    translate: -3px 0;
+        }
+  100% {
+    translate: 0 0;
+        }
+    }
+  @keyframes toast-success-even {
+  0% {
+    scale: 1;
+        }
+  30% {
+    scale: 1.025;
+        }
+  60% {
+    scale: 0.99;
+        }
+  100% {
+    scale: 1;
+        }
+    }
+  @keyframes toast-error-even {
+  0% {
+    translate: 0 0;
+        }
+  25% {
+    translate: -3px 0;
+        }
+  50% {
+    translate: 3px 0;
+        }
+  75% {
+    translate: -3px 0;
+        }
+  100% {
+    translate: 0 0;
+        }
+    }
+  @keyframes caret-blink {
+  0%, 70%, to {
+    opacity: 1;
+        }
+  20%, 50% {
+    opacity: 0;
+        }
+    }
+}
+
+:root {
+    --paper: #eef2ee;
+    --ink: #16252b;
+    --intaglio: #1e5b53;
+    --guilloche: #b6c6bf;
+    --seal: #a8232e;
+    --bond: #f8faf7;
+
+    --background: var(--paper);
+    --foreground: var(--ink);
+    --card: var(--bond);
+    --card-foreground: var(--ink);
+    --popover: var(--bond);
+    --popover-foreground: var(--ink);
+    --primary: var(--intaglio);
+    --primary-foreground: #f3f8f6;
+    --secondary: color-mix(in srgb, var(--ink) 6%, transparent);
+    --secondary-foreground: var(--ink);
+    --muted: color-mix(in srgb, var(--ink) 5%, transparent);
+    --muted-foreground: color-mix(in srgb, var(--ink) 62%, var(--paper));
+    --accent: color-mix(in srgb, var(--intaglio) 8%, transparent);
+    --accent-foreground: var(--ink);
+    --border: color-mix(in srgb, var(--guilloche) 85%, var(--ink));
+    --input: color-mix(in srgb, var(--guilloche) 75%, var(--ink));
+    --ring: var(--intaglio);
+    --destructive: var(--seal);
+    --destructive-foreground: var(--seal);
+    --info: #2f5f86;
+    --info-foreground: #2f5f86;
+    --success: var(--intaglio);
+    --success-foreground: var(--intaglio);
+    --warning: #9a6a12;
+    --warning-foreground: #7d540b;
+    --chart-1: var(--intaglio);
+    --chart-2: var(--seal);
+    --chart-3: var(--guilloche);
+    --chart-4: #9a6a12;
+    --chart-5: #2f5f86;
+    --code: var(--bond);
+    --code-foreground: var(--ink);
+    --code-highlight: var(--muted);
+    --radius: 0.625rem;
+    --sidebar: var(--paper);
+    --sidebar-accent: color-mix(in srgb, var(--intaglio) 9%, transparent);
+    --sidebar-accent-foreground: var(--ink);
+    --sidebar-border: var(--border);
+    --sidebar-foreground: var(--ink);
+    --sidebar-primary: var(--intaglio);
+    --sidebar-primary-foreground: #f3f8f6;
+    --sidebar-ring: var(--intaglio);
+}
+
+.dark {
+    --paper: #0e1a1b;
+    --ink: #dce6e1;
+    --intaglio: #6fb3a7;
+    --guilloche: #2c4040;
+    --seal: #e26872;
+    --bond: #132224;
+
+    --primary-foreground: #0b1617;
+    --sidebar-primary-foreground: #0b1617;
+    --border: color-mix(in srgb, var(--guilloche) 80%, var(--ink));
+    --input: color-mix(in srgb, var(--guilloche) 70%, var(--ink));
+    --muted-foreground: color-mix(in srgb, var(--ink) 60%, var(--paper));
+    --info: #8fb4d6;
+    --info-foreground: #8fb4d6;
+    --warning: #d8a84e;
+    --warning-foreground: #d8a84e;
+    --chart-4: #d8a84e;
+    --chart-5: #8fb4d6;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    }
+  body {
+    @apply bg-background text-foreground;
+    }
+  code, kbd, samp, pre {
+    font-family: var(--font-mono);
+    }
+  html {
+    @apply font-sans;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    }
+  h1, h2, h3, .font-display {
+    font-family: var(--font-heading);
+    font-stretch: 125%;
+    font-weight: 600;
+    letter-spacing: -0.012em;
+    }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+}
+@keyframes stamp {
+  0% { opacity: 0; transform: rotate(-6deg) scale(1.9); }
+  70% { opacity: 1; transform: rotate(-6deg) scale(0.96); }
+  100% { opacity: 1; transform: rotate(-6deg) scale(1); }
+}
