@@ -9,3 +9,4 @@ audit/
 /models/
 /watch/
 /dashboard/
+.DS_Store
