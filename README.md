@@ -6,6 +6,9 @@
 > actually follows the bank's own policies, using the [FATF Recommendations](https://www.fatf-gafi.org/en/topics/fatf-recommendations.html)
 > as the baseline, and it explains every finding in plain English.
 
+🌐 **Live demo: [sentinel-ashy-delta.vercel.app](https://sentinel-ashy-delta.vercel.app)**. Pick a demo account on the
+sign-in page to try each role. It runs on invented data, and anything you do there is cleared when the app restarts.
+
 📐 Full design: [AML Policy Compliance Engine — Spec](https://claude.ai/artifact/QyQbjNsgm1NB1bbDxdZftT)
 
 ---
@@ -38,6 +41,7 @@ You don't need to read this whole file. Start where you are:
 
 | I am... | Read this | Then try |
 | --- | --- | --- |
+| 🌐 **Just want to look** | [The live demo](https://sentinel-ashy-delta.vercel.app): sign in with a demo account | [The dashboard](#the-dashboard-phases-5-and-6) explains each screen |
 | 👀 **Curious / new to AML** | [The 30-second version](#the-30-second-version), [Glossary](#glossary) | [Follow one transaction](#follow-one-suspicious-transaction) |
 | 💻 **A developer** | [Get it running](#get-it-running-in-3-steps), [Where things live](#where-things-live) | [I want to...](#i-want-to) |
 | 🧑‍⚖️ **A compliance analyst or officer** | [The dashboard](#the-dashboard-phases-5-and-6), [The watcher](#the-regulatory-watcher-phase-4) | [Signing off a policy](#signing-off-a-policy) |
@@ -104,7 +108,7 @@ Plain-English versions with sign-off lines are in `docs/policy_catalogue.md`.
 
 ## Scoreboard
 
-The project was built in five phases. Each phase ends at a **gate**: a test it must pass before the next begins.
+The project was built in six phases. Each phase ends at a **gate**: a test it must pass before the next begins.
 
 ```
 Phase 1  Policies & data         ████████████████████  built   · awaiting policy review
@@ -112,6 +116,7 @@ Phase 2  Rule engine & reports   ███████████████�
 Phase 3  ML layer                ████████████████████  built   · gate passed as a test run
 Phase 4  Regulatory watcher      ████████████████████  built   · gate passed on invented sources
 Phase 5  Dashboard & readiness   ████████████████████  built   · gate passed (demo sign-in)
+Phase 6  Web screens             ████████████████████  built   · gate passed · live demo on Vercel
 ```
 
 **Everything is built. What's left is human sign-off and real-world connections.**
@@ -287,6 +292,20 @@ Roles: `analyst`, `officer`, `auditor`, `data_scientist`.
 
 Sign in with an account from `dashboard users add`, or with a demo account: `api serve` creates one per role from `demo_accounts` in `config/dashboard.yaml` (analyst / analyst-demo-2026, officer / officer-demo-2026, auditor / auditor-demo-2026, datascientist / datasci-demo-2026) and lists them on the sign-in page. Delete that block before real use. The old Streamlit screens (`dashboard serve`) are retired.
 
+### ...put it online *(Vercel, no database to set up)*
+
+| I want to... | Run |
+| --- | --- |
+| Build the folder to deploy (code, model results, models, built screens) | `api bundle` → `build/vercel` |
+| Deploy it (needs your Vercel login) | `cd build/vercel && npx vercel deploy --prod` |
+| Deploy a preview behind Vercel sign-in first | `cd build/vercel && npx vercel deploy` |
+
+On Vercel, the app copies the bundle into temporary storage when it starts and rebuilds its working copy from the
+model results, so there is no database to set up. It is a demo: the invented watcher proposals are used, retraining
+runs only locally, and what people do there is lost when Vercel restarts the app. Your real database, audit log,
+users and analyst feedback are never in the bundle. After a new run or a code change, bundle and deploy again.
+Details: `docs/vercel_deploy_spec.md`.
+
 ---
 
 ## Where things live
@@ -305,15 +324,16 @@ Sentinel/
 │   ├── ml/                      Anomaly, network, name matching, ranking, governance
 │   ├── watcher/                 Fetching, reading, change detection, proposals, approval
 │   ├── dashboard/               Database, evidence connectors, role checks, sign-in, the rules every screen uses
-│   └── api/                     The web API: sessions, routes over the dashboard services, demo mode, Gate 6
+│   └── api/                     The web API: sessions, routes over the dashboard services, demo mode, Gate 6, Vercel bundle
 ├── web/                      🖥️  The web screens (React + Vite); `npm run build` makes web/dist, which `api serve` serves
 ├── docs/
 │   ├── policy_format.md         How a policy file works (for reviewers)
 │   ├── policy_catalogue.md      Generated review pack with sign-off lines
 │   ├── bank_readiness.md        What a real bank deployment needs beyond the demo
+│   ├── vercel_deploy_spec.md    How the online demo is built and deployed
 │   └── models/                  One card per model version + validation/ reports
 ├── data/                     🧪 The seed-42 dataset with its labels (labels/); rebuild with `amlengine generate --as-of 2026-11-28`
-├── tests/                    ✅ 292 tests, including independent label-vs-data checks
+├── tests/                    ✅ 289 tests, including independent label-vs-data checks
 │
 │   ── not kept in version control ──
 ├── data/feedback/               Analyst decisions recorded with `amlengine feedback`
@@ -321,7 +341,8 @@ Sentinel/
 ├── reports/<run>/               report.md, findings.csv, results.json, evaluation.md
 ├── audit/audit_log.jsonl        The tamper-evident log
 ├── watch/                       Watcher state and reference lists (real lists name real people)
-└── dashboard/                   Dashboard database, users file, evidence packs
+├── dashboard/                   Dashboard database, users file, evidence packs
+└── build/vercel/                The folder `api bundle` makes to deploy
 ```
 
 ---
@@ -411,7 +432,7 @@ One screen per role, in the web screens (`web/`, served by `amlengine api serve`
 - **Feedback loops back.** Decisions on scenario items are recorded as the decision on their alerts, which is what the ranking model retrains on. Decisions on rule and ML items are kept in the dashboard log.
 - **Sign-in (demo).** A local, git-ignored users file with salted scrypt hashes. Five failed attempts lock a name for 15 minutes; a session ends after 30 minutes idle. A bank replaces this with its single sign-on.
 - **Personal data is masked.** Names, dates of birth and account numbers are hidden for roles without `sees_personal_data`, including customer names inside audit-log details.
-- **Database.** SQLite for the demo. Switch to PostgreSQL by changing `database_url` (the code uses SQLAlchemy Core).
+- **Database.** SQLite for the demo. Switch to PostgreSQL by changing `database_url` (the code uses SQLAlchemy Core). The online demo needs neither: it rebuilds a temporary SQLite copy from the model results each time it starts.
 
 ---
 
@@ -443,6 +464,11 @@ Honesty section. These are known gaps, not surprises.
 - The FATF page addresses and section headings in `config/watcher.yaml` are to be confirmed on the first live run. The UN list address is the UN's official XML download.
 - The test sources in `tests/fixtures/watcher/` are invented, not the real FATF or UN lists.
 - Reporting deadline, KYC refresh cycles, structuring and pass-through settings are illustrative and marked `set_by: country` or `bank`.
+
+**The online demo**
+
+- It is public, and the demo sign-ins (with their passwords) are shown on the sign-in page and in `config/dashboard.yaml`. Delete the `demo_accounts` block before any real use.
+- What people do there (decisions, notes, approvals, audit entries) is lost when Vercel restarts the app, and a restart may sign people out.
 
 **Assumptions still to confirm**
 
