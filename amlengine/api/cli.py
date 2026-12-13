@@ -26,6 +26,15 @@ def run(args) -> int:
                 return 1
             print(f"DEMO MODE on the copy in {args.demo}: proposals are invented Gate 4 fixtures, "
                   "and nothing touches the real database, audit log, data, profile or policies.")
+        if s.extra.get("demo_accounts"):
+            from ..dashboard.access import seed_demo_accounts
+            try:
+                added = seed_demo_accounts(s)
+            except ValueError as e:
+                print(f"Not started: demo account: {e}")
+                return 1
+            print("Demo sign-ins: " + ", ".join(a["name"] for a in s.extra["demo_accounts"])
+                  + (f" (set up: {', '.join(added)})" if added else "") + ". They are listed on the sign-in page.")
         web = None if args.no_web else WEB_DIST
         app = create_app(s, web)
         if web is not None and (web / "index.html").exists():

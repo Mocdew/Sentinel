@@ -79,6 +79,8 @@ export interface PublicFacts {
   users_set_up: boolean;
   /** `amlengine api serve --demo`: a separate copy with invented watcher proposals. */
   demo: boolean;
+  /** Demo sign-ins from config/dashboard.yaml, listed on the sign-in page on purpose. */
+  demo_accounts: { name: string; role: Role; title: string; password: string }[];
 }
 
 export interface Meta {

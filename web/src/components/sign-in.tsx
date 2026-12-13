@@ -153,6 +153,39 @@ export function SignIn({ notice }: { notice?: string | null }) {
               Sign in
             </Button>
           </div>
+
+          {!!facts.data?.demo_accounts.length && (
+            <div className="mt-10 border-t pt-6">
+              <p className="eyebrow">Demo accounts</p>
+              <p className="mt-1 text-muted-foreground text-sm">One per role. Pick one to sign in as it.</p>
+              <ul className="mt-4 flex flex-col gap-2">
+                {facts.data.demo_accounts.map((a) => (
+                  <li className="flex items-center gap-3 rounded-lg border px-3 py-2" key={a.name}>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-sm">{a.title}</p>
+                      <p className="truncate font-mono text-muted-foreground text-xs">
+                        {a.name} · {a.password}
+                      </p>
+                    </div>
+                    <Button
+                      disabled={signIn.isPending}
+                      onClick={() => {
+                        setName(a.name);
+                        setPassword(a.password);
+                        setMissing(null);
+                        signIn.mutate({ name: a.name, password: a.password });
+                      }}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                    >
+                      Use
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </form>
       </section>
     </main>
