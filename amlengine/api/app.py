@@ -159,7 +159,7 @@ def create_app(s: Settings, web_dir: Path | None = None) -> FastAPI:
         session.end(c.engine, c.s, request.cookies.get(session.COOKIE), "signed_out")
         token = session.start(c.engine, u)
         response.set_cookie(session.COOKIE, token, httponly=True, samesite="strict", path="/",
-                            secure=request.url.scheme == "https")
+                            secure="https" in (request.url.scheme, request.headers.get("x-forwarded-proto")))
         return sv.meta(c.s, u)
 
     @app.get("/api/session")
@@ -256,6 +256,9 @@ def create_app(s: Settings, web_dir: Path | None = None) -> FastAPI:
     @app.post("/api/models/{kind}/retrain")
     def retrain(kind: str, u: sv.User = Depends(user), c: Context = Depends(ctx)):
         # An ordinary request for v1 (spec, open decision 3): it can take a minute or more on the full dataset.
+        if c.s.extra.get("hosted"):
+            raise ApiError(400, "Retraining runs only on a local copy of Sentinel, not on the hosted demo: "
+                                "building a model takes longer than the host allows and its files are not kept.")
         r = sv.retrain(c.engine, c.s, u, kind)
         return {**r, "card": Path(r["card"]).name}
 

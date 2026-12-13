@@ -36,6 +36,16 @@ def run(args) -> int:
                   + "or in development run `npm run dev` there.")
         uvicorn.run(app, host=args.host, port=args.port, log_level="info", timeout_keep_alive=5)
         return 0
+    if args.action == "bundle":
+        from .hosted import make_bundle
+        try:
+            out = make_bundle(args.out, build_web=not args.skip_build)
+        except ValueError as e:
+            print(f"Not made: {e}")
+            return 1
+        print(f"Ready to deploy: {out}\n  cd {out} && npx vercel deploy --prod\n"
+              "On Vercel it runs as a demo on a temporary copy: what people do there is lost when the app restarts.")
+        return 0
     if args.action == "gate":
         import getpass
         from ..audit import AuditLog
