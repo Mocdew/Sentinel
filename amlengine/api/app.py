@@ -9,7 +9,7 @@ from functools import cached_property
 
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -57,8 +57,8 @@ def user(request: Request, c: Context = Depends(ctx)) -> sv.User:
 
 
 def _public_run(r: dict) -> dict:
-    """A run without its folder on the server, which the screens have no use for."""
-    return {k: v for k, v in r.items() if k != "path"}
+    """A run without its folder on the server and its policy list, which the screens have no use for."""
+    return {k: v for k, v in r.items() if k not in ("path", "policies")}
 
 
 class SignIn(BaseModel):
@@ -193,5 +193,31 @@ def create_app(s: Settings) -> FastAPI:
     def decide_proposal(pid: str, body: ProposalDecision, u: sv.User = Depends(user), c: Context = Depends(ctx)):
         message = sv.decide_proposal(c.engine, c.s, u, pid, body.approve, body.note)
         return {"message": message, "proposal": _public_proposal(sv.proposal(c.s, u, pid))}
+
+    # ------------------------------------------------------------ auditor: compliance and audit
+    @app.get("/api/runs")
+    def runs(u: sv.User = Depends(user), c: Context = Depends(ctx)):
+        return [_public_run(r) for r in sv.runs_list(c.engine, c.s, u)]
+
+    @app.get("/api/runs/{run_id}/policies")
+    def by_policy(run_id: str, u: sv.User = Depends(user), c: Context = Depends(ctx)):
+        return sv.compliance_by_policy(c.engine, c.s, u, run_id)
+
+    @app.get("/api/runs/{run_id}/fatf")
+    def by_fatf(run_id: str, u: sv.User = Depends(user), c: Context = Depends(ctx)):
+        return sv.compliance_by_fatf(c.engine, c.s, u, run_id)
+
+    @app.get("/api/trend")
+    def trend(u: sv.User = Depends(user), c: Context = Depends(ctx)):
+        return sv.trend(c.engine, c.s, u)
+
+    @app.get("/api/audit")
+    def audit(event: str | None = None, limit: int = 500, u: sv.User = Depends(user), c: Context = Depends(ctx)):
+        return sv.audit_trail(c.s, u, event=event, limit=max(1, min(limit, 5000)), connector=c.connector)
+
+    @app.post("/api/runs/{run_id}/evidence")
+    def evidence(run_id: str, u: sv.User = Depends(user), c: Context = Depends(ctx)):
+        path = sv.export_evidence(c.engine, c.s, u, run_id)
+        return FileResponse(path, media_type="application/zip", filename=path.name)
 
     return app

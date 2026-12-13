@@ -134,6 +134,15 @@ export interface TrendPoint {
   data_current: boolean;
 }
 
+export interface AuditTrail {
+  intact: boolean;
+  entries: number;
+  explanation: string;
+  rows: AuditRow[];
+  /** Every event name in the log; null when the request was already filtered to one event. */
+  events: string[] | null;
+}
+
 export interface AuditRow {
   ts: string;
   event: string;

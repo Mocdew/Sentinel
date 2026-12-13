@@ -3,9 +3,9 @@
 The new dashboard, built with [coss ui](https://coss.com/ui) (Base UI + Tailwind v4) on React + Vite, over the web
 API in `amlengine/api` (Phase 6, `docs/web_frontend_spec.md`). The Streamlit dashboard is unchanged.
 
-**Where Phase 6 stands:** sign-in and sessions (6.1), the Alert queue (6.2) and Proposed changes (6.3) are live:
-decisions, notes, approvals and rejections are saved and audited. Compliance and Models still read the static
-snapshot below until steps 6.4 and 6.5, and say so in the header.
+**Where Phase 6 stands:** sign-in and sessions (6.1), the Alert queue (6.2), Proposed changes (6.3) and
+Compliance and audit (6.4) are live: decisions, approvals and evidence exports are saved and audited. Models still
+reads the static snapshot below until step 6.5, and says so in the header.
 
 ## Run
 

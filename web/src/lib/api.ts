@@ -49,6 +49,30 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   return data as T;
 }
 
+/** POST that answers with a file (the evidence pack): saves it in the browser under the server's file name. */
+export async function download(path: string): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, { credentials: "same-origin", headers: { "X-Sentinel": "1" }, method: "POST" });
+  } catch {
+    throw new ApiError(0, "Sentinel's server is not answering. Check that `amlengine api serve` is running.");
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    const err = new ApiError(res.status, data.error ?? `The server answered ${res.status}.`, data.reason);
+    if (res.status === 401) onUnauthorized(err);
+    throw err;
+  }
+  const name = /filename="?([^";]+)"?/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "download";
+  const url = URL.createObjectURL(await res.blob());
+  const a = Object.assign(document.createElement("a"), { download: name, href: url });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return name;
+}
+
 export interface PublicFacts {
   policies: number;
   profile_version: number | null;

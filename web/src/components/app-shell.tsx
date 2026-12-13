@@ -64,7 +64,7 @@ export function screensFor(can: string[]) {
 }
 
 /** Screens already on live data (Phase 6). The others still show the snapshot and say so in the header. */
-const LIVE: ScreenId[] = ["queue", "proposals"];
+const LIVE: ScreenId[] = ["queue", "proposals", "compliance"];
 
 export type Counts = Partial<Record<ScreenId, number>>;
 

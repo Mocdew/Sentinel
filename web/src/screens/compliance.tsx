@@ -1,15 +1,21 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleCheckIcon, DownloadIcon, OctagonAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "@/components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Label } from "@/components/ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { toastManager } from "@/components/ui/toast";
 import { count, dateTime, humanize, pct, runLabel, shortDate } from "@/lib/format";
-import { snapshot } from "@/lib/snapshot";
+import { api, download } from "@/lib/api";
+import { useMeta } from "@/lib/meta";
+import type { AuditTrail, FatfScore, PolicyScore, Run, TrendPoint } from "@/lib/snapshot";
 import { cn } from "@/lib/utils";
 
 function Rule({ value, label }: { value: number | null; label: string }) {
@@ -31,26 +37,52 @@ function Rule({ value, label }: { value: number | null; label: string }) {
   );
 }
 
+const enc = encodeURIComponent;
+
 export function ComplianceScreen() {
-  const runs = snapshot.runs;
-  const [runId, setRunId] = useState(snapshot.audit_run_id ?? runs[0]?.run_id);
+  const { policy_titles } = useMeta();
+  const qc = useQueryClient();
+  const runsQ = useQuery({ queryFn: () => api<Run[]>("/runs"), queryKey: ["runs"] });
+  const runs = runsQ.data ?? [];
+  const [picked, setPicked] = useState<string | null>(null);
+  const runId = picked ?? runs[0]?.run_id ?? "";
   const [event, setEvent] = useState("all");
   const idx = runs.findIndex((r) => r.run_id === runId);
   const run = runs[idx];
   const prev = runs[idx + 1];
-  const policies = snapshot.by_policy[runId] ?? [];
-  const fatf = snapshot.by_fatf[runId] ?? [];
+  const policiesQ = useQuery({
+    enabled: !!runId,
+    queryFn: () => api<PolicyScore[]>(`/runs/${enc(runId)}/policies`),
+    queryKey: ["runs", runId, "policies"],
+  });
+  const fatfQ = useQuery({
+    enabled: !!runId,
+    queryFn: () => api<FatfScore[]>(`/runs/${enc(runId)}/fatf`),
+    queryKey: ["runs", runId, "fatf"],
+  });
+  const trendQ = useQuery({ queryFn: () => api<TrendPoint[]>("/trend"), queryKey: ["trend"] });
+  // The unfiltered trail gives the chain check, the event list and the chain preview; a filter is a second request.
+  const auditQ = useQuery({ queryFn: () => api<AuditTrail>("/audit"), queryKey: ["audit", "all"] });
+  const filteredQ = useQuery({
+    enabled: event !== "all",
+    queryFn: () => api<AuditTrail>(`/audit?event=${enc(event)}`),
+    // Its own key: sharing ["audit", "all"] with the full trail would refetch the full trail through this query.
+    queryKey: ["audit", "event", event],
+  });
+  const audit = auditQ.data;
+  const policies = policiesQ.data ?? [];
+  const fatf = fatfQ.data ?? [];
   const runItems = runs.map((r) => ({
     label: `${runLabel(r.run_id)}, data as of ${shortDate(r.as_of)}${r.includes_drafts ? " (test)" : ""}`,
     value: r.run_id,
   }));
   const eventItems = [
     { label: "All events", value: "all" },
-    ...(snapshot.audit.events ?? []).map((e) => ({ label: humanize(e), value: e })),
+    ...(audit?.events ?? []).map((e) => ({ label: humanize(e), value: e })),
   ];
-  const trail = snapshot.audit.rows.filter((r) => event === "all" || r.event === event);
-  const trend = useMemo(() => snapshot.trend.map((t) => ({ ...t, label: runLabel(t.run_id) })), []);
-  const chain = snapshot.audit.rows.slice(0, 4).reverse();
+  const trail = (event === "all" ? audit : filteredQ.data)?.rows ?? [];
+  const trend = useMemo(() => (trendQ.data ?? []).map((t) => ({ ...t, label: runLabel(t.run_id) })), [trendQ.data]);
+  const chain = (audit?.rows ?? []).slice(0, 4).reverse();
   const [asTable, setAsTable] = useState(false);
   const spot = (e: React.PointerEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -58,28 +90,38 @@ export function ComplianceScreen() {
     e.currentTarget.style.setProperty("--my", `${((e.clientY - r.top) / r.height) * 100}%`);
   };
 
-  if (!run) return null;
+  const exportPack = useMutation({
+    mutationFn: (id: string) => download(`/runs/${enc(id)}/evidence`),
+    onError: (e) => toastManager.add({ description: e.message, title: "No evidence pack", type: "error" }),
+    onSuccess: (name) => {
+      void qc.invalidateQueries({ queryKey: ["audit"] }); // the export itself is now on the trail
+      toastManager.add({
+        description: `${name}: the run's outputs, its audit entries and every file's fingerprint. The export is on the audit trail.`,
+        title: "Evidence pack downloaded",
+        type: "success",
+      });
+    },
+  });
+
+  const failed = [runsQ, policiesQ, fatfQ, trendQ, auditQ, filteredQ].find((q) => q.isError);
+  if (failed) return <ScreenMessage title="Couldn't load compliance">{failed.error?.message}</ScreenMessage>;
+  if (runsQ.data && !runs.length) {
+    return (
+      <ScreenMessage title="No assessment runs yet">
+        Run <code className="font-mono">amlengine assess</code>, then{" "}
+        <code className="font-mono">amlengine dashboard load</code>.
+      </ScreenMessage>
+    );
+  }
+  if (!run || !audit) return <ScreenSkeleton />;
   const t = run.totals;
   const rate = 100 * t.control_pass_rate;
   const delta = prev ? rate - 100 * prev.totals.control_pass_rate : null;
 
-  function exportPack() {
-    const id = toastManager.add({ title: "Building the evidence pack…", type: "loading" });
-    setTimeout(
-      () =>
-        toastManager.update(id, {
-          description: `Run outputs, its audit entries and every file's fingerprint. Prototype: no file written.`,
-          title: "Evidence pack ready",
-          type: "success",
-        }),
-      1200,
-    );
-  }
-
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-8 p-4 lg:p-8">
       <div className="flex flex-wrap items-center gap-3">
-        <Select items={runItems} onValueChange={(v) => v && setRunId(v as string)} value={runId}>
+        <Select items={runItems} onValueChange={(v) => v && setPicked(v as string)} value={runId}>
           <SelectTrigger aria-label="Run" className="w-auto min-w-72">
             <SelectValue />
           </SelectTrigger>
@@ -96,8 +138,13 @@ export function ComplianceScreen() {
           {run.includes_drafts ? ", test run on draft policies" : ""}
           {!run.data_current ? ", older dataset" : ""}
         </span>
-        <Button className="ms-auto" onClick={exportPack} variant="outline">
-          <DownloadIcon aria-hidden="true" />
+        <Button
+          className="ms-auto"
+          disabled={exportPack.isPending}
+          onClick={() => exportPack.mutate(run.run_id)}
+          variant="outline"
+        >
+          {exportPack.isPending ? <Spinner /> : <DownloadIcon aria-hidden="true" />}
           Export evidence pack
         </Button>
       </div>
@@ -139,17 +186,17 @@ export function ComplianceScreen() {
         <div className="flex flex-col justify-between gap-4">
           <div>
             <h2 className="flex items-center gap-2 text-h3">
-              {snapshot.audit.intact ? (
+              {audit.intact ? (
                 <CircleCheckIcon aria-hidden="true" className="size-4.5 text-positive" />
               ) : (
                 <OctagonAlertIcon aria-hidden="true" className="size-4.5 text-negative" />
               )}
-              Audit trail {snapshot.audit.intact ? "intact" : "broken"}
+              Audit trail {audit.intact ? "intact" : "broken"}
             </h2>
             <p className="mt-1 text-muted-foreground text-small">
-              {snapshot.audit.intact
-                ? `All ${snapshot.audit.entries} entries are intact. Each one carries the fingerprint of the one before, so a change anywhere breaks the chain.`
-                : `The chain is broken: ${snapshot.audit.explanation}`}
+              {audit.intact
+                ? `All ${audit.entries} entries are intact. Each one carries the fingerprint of the one before, so a change anywhere breaks the chain.`
+                : `The chain is broken: ${audit.explanation}`}
             </p>
           </div>
           <ol aria-label="Latest audit entries, oldest first" className="flex items-center">
@@ -158,7 +205,7 @@ export function ComplianceScreen() {
                 {i > 0 && (
                   <li
                     aria-hidden="true"
-                    className={cn("h-px w-4 shrink-0", i === 1 && "max-sm:hidden", snapshot.audit.intact ? "bg-pulse-line" : "bg-negative")}
+                    className={cn("h-px w-4 shrink-0", i === 1 && "max-sm:hidden", audit.intact ? "bg-pulse-line" : "bg-negative")}
                   />
                 )}
                 <li
@@ -201,11 +248,12 @@ export function ComplianceScreen() {
                 </TableRow>
               </TableHeader>
               <TableBody>
+                {policiesQ.isPending && <LoadingRows cols={5} />}
                 {policies.map((p) => (
                   <TableRow key={p.policy}>
                     <TableCell className="max-w-96 whitespace-normal py-3">
                       <span className="font-mono text-small text-text-2">{p.policy}</span>{" "}
-                      <span>{snapshot.policy_titles[p.policy]}</span>
+                      <span>{policy_titles[p.policy]}</span>
                       <span className="eyebrow block">FATF {p.fatf.join(", ")}</span>
                     </TableCell>
                     <TableCell>
@@ -228,6 +276,7 @@ export function ComplianceScreen() {
         </TabsPanel>
 
         <TabsPanel className="pt-2" value="fatf">
+          {fatfQ.isPending && <Skeleton className="mt-4 h-24 w-full" />}
           <ul>
             {fatf.map((r) => (
               <li className="grid gap-2 border-b py-4 sm:grid-cols-[8rem_minmax(0,1fr)_16rem] sm:items-center" key={r.recommendation}>
@@ -366,7 +415,7 @@ export function ComplianceScreen() {
                 ))}
               </SelectPopup>
             </Select>
-            <span className="text-muted-foreground text-small">Newest first, latest {snapshot.audit.rows.length}</span>
+            <span className="text-muted-foreground text-small">Newest first, latest {trail.length}</span>
           </div>
           <div className="tabular overflow-x-auto">
             <Table>
@@ -380,6 +429,7 @@ export function ComplianceScreen() {
                 </TableRow>
               </TableHeader>
               <TableBody>
+                {event !== "all" && filteredQ.isPending && <LoadingRows cols={5} />}
                 {trail.map((r) => (
                   <TableRow key={r.hash}>
                     <TableCell className="text-muted-foreground">{dateTime(r.ts)}</TableCell>
@@ -396,6 +446,41 @@ export function ComplianceScreen() {
           </div>
         </TabsPanel>
       </Tabs>
+    </div>
+  );
+}
+
+function LoadingRows({ cols }: { cols: number }) {
+  return Array.from({ length: 4 }, (_, i) => (
+    <TableRow className="hover:bg-transparent" key={i}>
+      {Array.from({ length: cols }, (_, j) => (
+        <TableCell key={j}>
+          <Skeleton className="h-4 w-full" />
+        </TableCell>
+      ))}
+    </TableRow>
+  ));
+}
+
+function ScreenSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Loading compliance" className="mx-auto flex max-w-6xl flex-col gap-8 p-4 lg:p-8">
+      <Skeleton className="h-9 w-80" />
+      <Skeleton className="h-64 w-full rounded-xl" />
+      <Skeleton className="h-48 w-full" />
+    </div>
+  );
+}
+
+function ScreenMessage({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="grid h-[calc(100svh-3.5rem)] place-items-center p-6">
+      <Empty>
+        <EmptyHeader>
+          <EmptyTitle>{title}</EmptyTitle>
+          <EmptyDescription>{children}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     </div>
   );
 }
