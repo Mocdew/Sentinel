@@ -1,6 +1,6 @@
 # Phase 6 spec: the web frontend on real data
 
-Status: **agreed, in progress** (2026-12-13). Steps 6.1 (`phase-6/api`), 6.2 (`phase-6/queue`), 6.3 (`phase-6/proposals`) and 6.4 (`phase-6/auditor`) built; 6.5 and 6.6 not started.
+Status: **agreed, in progress** (2026-12-13). Steps 6.1 (`phase-6/api`), 6.2 (`phase-6/queue`), 6.3 (`phase-6/proposals`), 6.4 (`phase-6/auditor`) and 6.5 (`phase-6/models`) built; 6.6 not started.
 
 ## Goal
 
@@ -148,8 +148,9 @@ prototype already does.
 2. ~~Proposals with no live watcher state~~ **Decided in 6.3: both.** Without a watcher run the officer sees an
    empty state naming `amlengine watch run --live`. `amlengine api serve --demo [DIR]` runs on a separate copy
    (database, audit log, data, profile, policies, watcher state; default DIR `dashboard/demo`) seeded from the
-   Gate 4 fixtures, each proposal marked "fixture" and the header saying "Demo copy". Step 6.5 must point model
-   building at the copy too before retrain works in demo mode.
-3. **Retrain:** an ordinary request for v1 (simplest), or a background job from the start?
+   Gate 4 fixtures, each proposal marked "fixture" and the header saying "Demo copy". Since 6.5 demo mode also
+   copies the model versions and cards, so retraining there writes only to the copy.
+3. **Retrain:** built in 6.5 as an ordinary request (the default here; a network candidate on the demo copy
+   took a few seconds). Still yours to change to a background job if larger models prove too slow.
 4. **Demo accounts:** today only one analyst account exists. Should I add a script that creates one account
    per role for local testing (passwords generated and written to a git-ignored file, never shown in chat)?

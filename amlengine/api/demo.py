@@ -1,12 +1,12 @@
 """Demo mode (`amlengine api serve --demo [DIR]`): the screens on a separate copy of everything they write to.
 
-The first start copies the dashboard database, the audit log, the data folder, the FATF profile and the
-policies into DIR, and seeds the watcher's state from the invented Gate 4 test pages
+The first start copies the dashboard database, the audit log, the data folder, the FATF profile, the
+policies, the model versions and their cards into DIR, and seeds the watcher's state from the invented Gate 4 test pages
 (tests/fixtures/watcher, stages v1 then v2). Every proposal made that way is marked `fixture: true`, and
 the screens say so. Later starts reuse DIR, so what people did in the demo is kept until DIR is deleted.
 
 Sign-ins still come from the real users file: the same people, on a copy. Nothing done in demo mode
-touches the real database, audit log, data, profile, policies or watcher state.
+touches the real database, audit log, data, profile, policies, watcher state, models or model cards.
 """
 from __future__ import annotations
 
@@ -28,7 +28,8 @@ def demo_settings(s: Settings, folder: Path) -> Settings:
         s, database_url=f"sqlite:///{folder / 'sentinel.db'}", audit_path=folder / "audit_log.jsonl",
         data_dir=folder / "data", profile_path=folder / "profile.yaml", policies_dir=folder / "policies",
         watch_state=folder / "watch", export_dir=folder / "exports",
-        extra={**s.extra, "drafts_dir": folder / "drafts", "demo": True, "demo_dir": str(folder)})
+        extra={**s.extra, "drafts_dir": folder / "drafts", "models_dir": folder / "models", "cards_dir": folder / "cards",
+               "demo": True, "demo_dir": str(folder)})
 
 
 def prepare_demo(s: Settings, folder: Path) -> Settings:
@@ -36,6 +37,7 @@ def prepare_demo(s: Settings, folder: Path) -> Settings:
     folder = Path(folder).resolve()
     d = demo_settings(s, folder)
     if (folder / READY).exists():
+        _copy_models(s, d)          # demo folders made before model copies existed get them now
         return d
     if not s.database_url.startswith("sqlite:///"):
         raise ValueError("demo mode copies the SQLite database; it does not copy a PostgreSQL one")
@@ -51,9 +53,22 @@ def prepare_demo(s: Settings, folder: Path) -> Settings:
         shutil.copytree(s.data_dir, d.data_dir)
     shutil.copy2(s.profile_path, d.profile_path)
     shutil.copytree(s.policies_dir, d.policies_dir, ignore=shutil.ignore_patterns("drafts"))
+    _copy_models(s, d)
     _seed_proposals(d)
     (folder / READY).write_text("Demo copy made by `amlengine api serve --demo`. Delete this folder to start over.\n")
     return d
+
+
+def _copy_models(s: Settings, d: Settings) -> None:
+    """Model versions and cards, so building a candidate in the demo writes only to the copy."""
+    from ..dashboard.services import _ml_dirs
+    models_dir, cards_dir = _ml_dirs(s)
+    for src, dst in ((Path(models_dir), d.extra["models_dir"]), (Path(cards_dir), d.extra["cards_dir"])):
+        if not dst.exists():
+            if src.exists():
+                shutil.copytree(src, dst)
+            else:
+                dst.mkdir(parents=True)
 
 
 def _seed_proposals(d: Settings) -> None:

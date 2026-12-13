@@ -6,6 +6,7 @@ something the service refused → 400 (404 when the thing does not exist).
 from __future__ import annotations
 
 from functools import cached_property
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -219,5 +220,24 @@ def create_app(s: Settings) -> FastAPI:
     def evidence(run_id: str, u: sv.User = Depends(user), c: Context = Depends(ctx)):
         path = sv.export_evidence(c.engine, c.s, u, run_id)
         return FileResponse(path, media_type="application/zip", filename=path.name)
+
+    # ------------------------------------------------------------ data scientist: models
+    @app.get("/api/models")
+    def models(u: sv.User = Depends(user), c: Context = Depends(ctx)):
+        return sv.model_status(c.s, u)
+
+    @app.get("/api/models/feedback")
+    def feedback(u: sv.User = Depends(user), c: Context = Depends(ctx)):
+        return sv.feedback_volume(c.s, u)
+
+    @app.post("/api/models/drift")
+    def drift(u: sv.User = Depends(user), c: Context = Depends(ctx)):
+        return sv.drift_check(c.engine, c.s, u)
+
+    @app.post("/api/models/{kind}/retrain")
+    def retrain(kind: str, u: sv.User = Depends(user), c: Context = Depends(ctx)):
+        # An ordinary request for v1 (spec, open decision 3): it can take a minute or more on the full dataset.
+        r = sv.retrain(c.engine, c.s, u, kind)
+        return {**r, "card": Path(r["card"]).name}
 
     return app

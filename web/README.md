@@ -3,9 +3,9 @@
 The new dashboard, built with [coss ui](https://coss.com/ui) (Base UI + Tailwind v4) on React + Vite, over the web
 API in `amlengine/api` (Phase 6, `docs/web_frontend_spec.md`). The Streamlit dashboard is unchanged.
 
-**Where Phase 6 stands:** sign-in and sessions (6.1), the Alert queue (6.2), Proposed changes (6.3) and
-Compliance and audit (6.4) are live: decisions, approvals and evidence exports are saved and audited. Models still
-reads the static snapshot below until step 6.5, and says so in the header.
+**Where Phase 6 stands:** every screen is live (steps 6.1 to 6.5): decisions, approvals, evidence exports, drift
+checks and retrains are saved and audited. Step 6.6 removes the old snapshot and serves the built screens from the
+API.
 
 ## Run
 
@@ -23,7 +23,7 @@ npm run dev                            # http://localhost:5173
 ```
 
 To try it without touching the real records, start the API in demo mode instead. The first start copies the
-database, audit log, data, FATF profile and policies into `dashboard/demo` (git-ignored) and loads invented
+database, audit log, data, FATF profile, policies, models and model cards into `dashboard/demo` (git-ignored) and loads invented
 watcher proposals from the Gate 4 test pages; delete that folder to start over.
 
 ```bash

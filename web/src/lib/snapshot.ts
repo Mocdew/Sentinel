@@ -162,6 +162,23 @@ export interface Model {
   measures: Record<string, number>;
 }
 
+export interface Feedback {
+  total: number;
+  by_decision: Record<string, number>;
+  by_analyst: Record<string, number>;
+  by_day: Record<string, number>;
+  latest: string | null;
+}
+
+/** What a drift check or a retrain returns: a verdict and the plain-text report behind it. */
+export interface ModelReport {
+  text: string;
+  status?: string;
+  name?: string;
+  validation?: string;
+  card?: string;
+}
+
 export interface Snapshot {
   queue_runs: Run[];
   queue_run_id: string | null;
