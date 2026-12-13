@@ -53,6 +53,32 @@ def log_action(engine, s: Settings, user: User, action: str, item_id: str = "", 
     return row
 
 
+# ================================================================== everyone
+def policy_titles(s: Settings) -> dict[str, str]:
+    import yaml
+    return {d["id"]: d["title"] for d in (yaml.safe_load(f.read_text()) for f in sorted(s.policies_dir.rglob("*.yaml")))}
+
+
+def public_facts(s: Settings) -> dict:
+    """What the sign-in page may show before anyone signs in: nothing about customers, alerts or models."""
+    from ..config import read_yaml
+    from .access import load_users
+    profile = read_yaml(s.profile_path) if s.profile_path.exists() else {}
+    return {"policies": len(policy_titles(s)), "profile_version": profile.get("version"),
+            "users_set_up": bool(load_users(s.users_file))}
+
+
+def meta(s: Settings, user: User) -> dict:
+    """Who is signed in, what they may do, and the names the screens show."""
+    if user is None or user.role not in s.roles:
+        raise AccessDenied("nobody signed in may not view the dashboard")
+    role = s.roles[user.role]
+    return {"user": {"name": user.name, "role": user.role, "title": role["title"]},
+            "can": list(role.get("can", [])), "sees_personal_data": bool(role.get("sees_personal_data")),
+            "roles": {k: v["title"] for k, v in s.roles.items()}, "policy_titles": policy_titles(s),
+            "session_minutes": s.extra.get("session_minutes", 30)}
+
+
 # ================================================================== analyst
 QUEUE_DECISIONS = {"true_positive": "True positive", "false_positive": "False positive", "escalate": "Escalated"}
 ITEM_ACTIONS = set(QUEUE_DECISIONS) | {"note"}

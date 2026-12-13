@@ -1,38 +1,35 @@
 import { useState } from "react";
 import { Seal } from "@/components/seal";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { type Role, snapshot } from "@/lib/snapshot";
+import { Spinner } from "@/components/ui/spinner";
+import type { Meta } from "@/lib/api";
+import { usePublicFacts, useSignIn } from "@/lib/session";
 
-export interface SessionUser {
-  name: string;
-  role: Role;
-}
+export type SessionUser = Meta["user"];
 
-const roleItems = (Object.keys(snapshot.roles) as Role[]).map((r) => ({ label: snapshot.roles[r].title, value: r }));
-
-const FACTS: [string, string][] = [
-  ["Policies", String(Object.keys(snapshot.policy_titles).length)],
-  ["Open alerts", String(snapshot.queue.filter((q) => q.status === "Open").length)],
-  ["Models", String(snapshot.models.length)],
-];
-
-export function SignIn({ onSignIn }: { onSignIn: (u: SessionUser) => void }) {
+/** `notice` explains why someone is back here, for example after their session ended. */
+export function SignIn({ notice }: { notice?: string | null }) {
   const [name, setName] = useState("");
-  const [role, setRole] = useState<Role>("analyst");
-  const [error, setError] = useState<string | null>(null);
+  const [password, setPassword] = useState("");
+  const [missing, setMissing] = useState<"name" | "password" | null>(null);
+  const facts = usePublicFacts();
+  const signIn = useSignIn();
+  const FACTS: [string, string][] = [
+    ["Policies", facts.data ? String(facts.data.policies) : "–"],
+    ["Profile version", facts.data?.profile_version ? `v${facts.data.profile_version}` : "–"],
+  ];
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim()) {
-      setError("Enter the name your administrator set up.");
-      return;
-    }
-    onSignIn({ name: name.trim(), role });
+    if (!name.trim()) return setMissing("name");
+    if (!password) return setMissing("password");
+    signIn.mutate({ name: name.trim(), password });
   }
 
+  const serverError = signIn.error?.message;
   return (
     <main className="grid min-h-svh lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
       {/* Dark island: the brand side is always dark, whatever the page theme. */}
@@ -73,7 +70,7 @@ export function SignIn({ onSignIn }: { onSignIn: (u: SessionUser) => void }) {
           </p>
         </div>
 
-        <dl className="grid max-w-md grid-cols-3 gap-6 border-t pt-6">
+        <dl className="grid max-w-md grid-cols-2 gap-6 border-t pt-6">
           {FACTS.map(([k, v]) => (
             <div key={k}>
               <dt className="eyebrow">{k}</dt>
@@ -87,47 +84,63 @@ export function SignIn({ onSignIn }: { onSignIn: (u: SessionUser) => void }) {
         <form className="flex w-full max-w-sm animate-rise flex-col" noValidate onSubmit={submit}>
           <p className="eyebrow">Sign in</p>
           <h2 className="mt-2 text-h1">Welcome back</h2>
-          <p className="mt-2 text-muted-foreground">Use the name and role your administrator set up.</p>
+          <p className="mt-2 text-muted-foreground">Use the name and password your administrator set up.</p>
+
+          {notice && (
+            <Alert className="mt-6" variant="info">
+              <AlertTitle>Signed out</AlertTitle>
+              <AlertDescription>{notice}</AlertDescription>
+            </Alert>
+          )}
+          {facts.data && !facts.data.users_set_up && (
+            <Alert className="mt-6" variant="warning">
+              <AlertTitle>No one can sign in yet</AlertTitle>
+              <AlertDescription>
+                On the server, add a user: <code className="font-mono">amlengine dashboard users add NAME ROLE</code>
+              </AlertDescription>
+            </Alert>
+          )}
+          {facts.isError && (
+            <Alert className="mt-6" variant="error">
+              <AlertTitle>Can't reach Sentinel</AlertTitle>
+              <AlertDescription>{facts.error.message}</AlertDescription>
+            </Alert>
+          )}
 
           <div className="mt-8 flex flex-col gap-5">
-            <Field invalid={!!error} name="name">
+            <Field invalid={missing === "name"} name="name">
               <FieldLabel>Name</FieldLabel>
               <Input
                 autoComplete="username"
                 autoFocus
                 onChange={(e) => {
                   setName(e.target.value);
-                  setError(null);
+                  setMissing(null);
+                  signIn.reset();
                 }}
                 placeholder="A. Mensah"
                 type="text"
                 value={name}
               />
-              {error && <FieldError match>{error}</FieldError>}
+              {missing === "name" && <FieldError match>Enter the name your administrator set up.</FieldError>}
             </Field>
-            <Field name="password">
+            <Field invalid={missing === "password" || !!serverError} name="password">
               <FieldLabel>Password</FieldLabel>
-              <Input autoComplete="current-password" type="password" />
+              <Input
+                autoComplete="current-password"
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setMissing(null);
+                  signIn.reset();
+                }}
+                type="password"
+                value={password}
+              />
+              {missing === "password" && <FieldError match>Enter your password.</FieldError>}
+              {serverError && <FieldError match>{serverError}</FieldError>}
             </Field>
-            <Field name="role">
-              <FieldLabel>Role</FieldLabel>
-              <Select items={roleItems} onValueChange={(v) => v && setRole(v as Role)} value={role}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectPopup>
-                  {roleItems.map((r) => (
-                    <SelectItem key={r.value} value={r.value}>
-                      {r.label}
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-              <FieldDescription>
-                In this prototype you choose a role and any password works. Nothing you do is saved.
-              </FieldDescription>
-            </Field>
-            <Button className="mt-2" size="lg" type="submit" variant="accent">
+            <Button className="mt-2" disabled={signIn.isPending} size="lg" type="submit" variant="accent">
+              {signIn.isPending && <Spinner />}
               Sign in
             </Button>
           </div>

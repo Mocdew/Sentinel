@@ -14,6 +14,7 @@
   feedback       record an analyst's decision on an alert (feeds retraining)
   watch          the regulatory watcher: check sources, review proposals (phase 4)
   dashboard      load runs into the dashboard database, manage sign-ins, start the dashboard (phase 5)
+  api            serve the web API behind the new screens in web/ (phase 6)
 """
 from __future__ import annotations
 
@@ -343,6 +344,11 @@ def cmd_dashboard(args) -> int:
     return dcli.run(args)
 
 
+def cmd_api(args) -> int:
+    from .api import cli as acli
+    return acli.run(args)
+
+
 def cmd_audit_verify(args) -> int:
     ok, n, why = AuditLog(args.audit).verify()
     print(("Audit log intact: " if ok else "AUDIT LOG ALTERED: ") + why)
@@ -467,6 +473,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--config", type=Path, default=ROOT / "config" / "dashboard.yaml")
     p.add_argument("--port", type=int, default=8501)
     p.set_defaults(func=cmd_dashboard)
+
+    p = sub.add_parser("api", help="the web API behind the new screens in web/ (phase 6)")
+    p.add_argument("action", choices=["serve"])
+    p.add_argument("--config", type=Path, default=ROOT / "config" / "dashboard.yaml")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8000)
+    p.set_defaults(func=cmd_api)
 
     p = sub.add_parser("audit-verify", help="confirm the audit log has not been altered")
     p.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)

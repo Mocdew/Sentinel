@@ -9,15 +9,12 @@ import {
   MoonIcon,
   ScaleIcon,
   SunIcon,
-  UserRoundCogIcon,
 } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import type { SessionUser } from "@/components/sign-in";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Menu,
-  MenuGroup,
-  MenuGroupLabel,
   MenuItem,
   MenuPopup,
   MenuRadioGroup,
@@ -48,7 +45,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Seal } from "@/components/seal";
 import { initials } from "@/lib/format";
-import { type Role, snapshot } from "@/lib/snapshot";
+import { snapshot } from "@/lib/snapshot";
 
 export type ScreenId = "queue" | "proposals" | "compliance" | "models";
 export type Theme = "light" | "dark" | "system";
@@ -60,8 +57,8 @@ export const SCREENS: { id: ScreenId; title: string; permission: string; icon: L
   { icon: BrainCircuitIcon, id: "models", permission: "models.view", title: "Models" },
 ];
 
-export function screensFor(role: Role) {
-  const can = snapshot.roles[role].can;
+/** The screens a user may open, from the permissions the server gave their role. */
+export function screensFor(can: string[]) {
   return SCREENS.filter((s) => can.includes(s.permission));
 }
 
@@ -72,7 +69,7 @@ export const INITIAL_COUNTS: Counts = {
   queue: snapshot.queue.filter((q) => q.status === "Open").length,
 };
 
-/** On phones the sidebar is a sheet: close it once a role is picked. */
+/** On phones the sidebar is a sheet: close it when someone else signs in. */
 function CloseSheetOn({ value }: { value: string }) {
   const { setOpenMobile } = useSidebar();
   useEffect(() => setOpenMobile(false), [value, setOpenMobile]);
@@ -113,7 +110,7 @@ export function AppShell({
   user,
   screen,
   onScreen,
-  onRole,
+  can,
   onSignOut,
   theme,
   onTheme,
@@ -124,7 +121,7 @@ export function AppShell({
   user: SessionUser;
   screen: ScreenId;
   onScreen: (s: ScreenId) => void;
-  onRole: (r: Role) => void;
+  can: string[];
   onSignOut: () => void;
   theme: Theme;
   onTheme: (t: Theme) => void;
@@ -132,12 +129,12 @@ export function AppShell({
   actions?: ReactNode;
   children: ReactNode;
 }) {
-  const screens = screensFor(user.role);
+  const screens = screensFor(can);
   const current = SCREENS.find((s) => s.id === screen);
 
   return (
     <SidebarProvider>
-      <CloseSheetOn value={user.role} />
+      <CloseSheetOn value={user.name} />
       <Sidebar collapsible="icon">
         <SidebarHeader>
           <SidebarMenu>
@@ -173,29 +170,11 @@ export function AppShell({
                   </Avatar>
                   <div className="grid flex-1 text-left leading-tight">
                     <span className="truncate font-medium">{user.name}</span>
-                    <span className="truncate text-muted-foreground text-xs">{snapshot.roles[user.role].title}</span>
+                    <span className="truncate text-muted-foreground text-xs">{user.title}</span>
                   </div>
                   <ChevronsUpDownIcon aria-hidden="true" className="ms-auto" />
                 </MenuTrigger>
                 <MenuPopup align="start" side="top">
-                  <MenuSub>
-                    <MenuSubTrigger>
-                      <UserRoundCogIcon aria-hidden="true" />
-                      Switch role
-                    </MenuSubTrigger>
-                    <MenuSubPopup>
-                      <MenuGroup>
-                        <MenuGroupLabel>Prototype only</MenuGroupLabel>
-                        <MenuRadioGroup onValueChange={(v) => onRole(v as Role)} value={user.role}>
-                          {(Object.keys(snapshot.roles) as Role[]).map((r) => (
-                            <MenuRadioItem closeOnClick key={r} value={r}>
-                              {snapshot.roles[r].title}
-                            </MenuRadioItem>
-                          ))}
-                        </MenuRadioGroup>
-                      </MenuGroup>
-                    </MenuSubPopup>
-                  </MenuSub>
                   <MenuSub>
                     <MenuSubTrigger>
                       {theme === "dark" ? <MoonIcon aria-hidden="true" /> : <SunIcon aria-hidden="true" />}
@@ -245,7 +224,7 @@ export function AppShell({
             {actions}
             <span className="eyebrow hidden items-center gap-2 rounded-full border px-3 py-1 md:inline-flex">
               <span aria-hidden="true" className="size-1.5 animate-breathe rounded-full bg-pulse" />
-              Prototype, 29 Nov snapshot
+              Sample data, 29 Nov snapshot
             </span>
           </div>
         </header>

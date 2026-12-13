@@ -1,0 +1,138 @@
+"""Routes. Start with `amlengine api serve`; in development Vite proxies /api here.
+
+Errors are `{"error": "<message>"}`: no session → 401, a role without the permission → 403,
+something the service refused → 400 (404 when the thing does not exist).
+"""
+from __future__ import annotations
+
+from functools import cached_property
+
+from fastapi import Depends, FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from ..dashboard import access, connectors, db
+from ..dashboard import services as sv
+from ..dashboard.settings import Settings
+from . import session
+
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+CSRF_HEADER = "x-sentinel"
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, message: str, **extra):
+        self.status, self.message, self.extra = status, message, extra
+
+
+class Context:
+    """Settings, database and evidence connector, shared by every request."""
+
+    def __init__(self, s: Settings):
+        self.s = s
+        self.engine = db.connect(s.database_url)
+
+    @cached_property
+    def connector(self):
+        con = connectors.make(self.s.evidence_connector, self.s.data_dir, self.s.schema_path)
+        return con if getattr(con, "available", lambda: True)() else None
+
+
+def ctx(request: Request) -> Context:
+    return request.app.state.ctx
+
+
+SIGNED_OUT = {"missing": "Sign in to continue.",
+              "expired": "Your session ended after a period without activity. Sign in again.",
+              "account_changed": "Your account changed. Sign in again."}
+
+
+def user(request: Request, c: Context = Depends(ctx)) -> sv.User:
+    u, why = session.current(c.engine, c.s, request.cookies.get(session.COOKIE))
+    if u is None:
+        raise ApiError(401, SIGNED_OUT[why], reason=why)
+    return u
+
+
+class SignIn(BaseModel):
+    name: str
+    password: str
+
+
+def create_app(s: Settings) -> FastAPI:
+    app = FastAPI(title="Sentinel API", docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.ctx = Context(s)
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        if request.url.path.startswith("/api/"):
+            # A custom header cannot be sent by a plain cross-site form; with SameSite=Strict cookies
+            # this stops another site from acting as the signed-in user.
+            if request.method not in SAFE_METHODS and request.headers.get(CSRF_HEADER) != "1":
+                return JSONResponse({"error": "Refused: this request did not come from the Sentinel screens."},
+                                    status_code=403)
+            response = await call_next(request)
+            response.headers["Cache-Control"] = "no-store"
+            return response
+        return await call_next(request)
+
+    @app.exception_handler(ApiError)
+    async def _api_error(_, e: ApiError):
+        return JSONResponse({"error": e.message, **e.extra}, status_code=e.status)
+
+    @app.exception_handler(sv.AccessDenied)
+    async def _denied(_, e: sv.AccessDenied):
+        return JSONResponse({"error": f"Not allowed: {e}"}, status_code=403)
+
+    @app.exception_handler(sv.ActionError)
+    async def _action(_, e: sv.ActionError):
+        msg = str(e)
+        return JSONResponse({"error": msg}, status_code=404 if msg.startswith("no ") else 400)
+
+    @app.exception_handler(ValueError)
+    async def _value(_, e: ValueError):
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+    @app.exception_handler(RequestValidationError)
+    async def _invalid(_, e: RequestValidationError):
+        fields = ", ".join(".".join(str(x) for x in err["loc"][1:]) for err in e.errors())
+        return JSONResponse({"error": f"The request is missing or has a wrong value for: {fields}."}, status_code=422)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http(_, e: StarletteHTTPException):
+        return JSONResponse({"error": "Not found." if e.status_code == 404 else str(e.detail)}, status_code=e.status_code)
+
+    # ------------------------------------------------------------ sign-in
+    @app.get("/api/public")
+    def public(c: Context = Depends(ctx)):
+        return sv.public_facts(c.s)
+
+    @app.post("/api/session")
+    def sign_in(body: SignIn, request: Request, response: Response, c: Context = Depends(ctx)):
+        u = access.authenticate(c.s, body.name, body.password)
+        if u is None:
+            raise ApiError(401, "Name or password not recognised.", reason="bad_credentials")
+        session.end(c.engine, c.s, request.cookies.get(session.COOKIE), "signed_out")
+        token = session.start(c.engine, u)
+        response.set_cookie(session.COOKIE, token, httponly=True, samesite="strict", path="/",
+                            secure=request.url.scheme == "https")
+        return sv.meta(c.s, u)
+
+    @app.get("/api/session")
+    def who(u: sv.User = Depends(user), c: Context = Depends(ctx)):
+        return sv.meta(c.s, u)
+
+    @app.delete("/api/session", status_code=204)
+    def sign_out(request: Request, c: Context = Depends(ctx)):
+        session.end(c.engine, c.s, request.cookies.get(session.COOKIE), "signed_out")
+        r = Response(status_code=204)
+        r.delete_cookie(session.COOKIE, path="/")
+        return r
+
+    @app.get("/api/meta")
+    def meta(u: sv.User = Depends(user), c: Context = Depends(ctx)):
+        return sv.meta(c.s, u)
+
+    return app

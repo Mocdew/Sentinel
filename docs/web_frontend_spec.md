@@ -1,0 +1,153 @@
+# Phase 6 spec: the web frontend on real data
+
+Status: **agreed, in progress** (2026-12-13). Step 6.1 built on `phase-6/api`; 6.2 to 6.6 not started.
+
+## Goal
+
+Turn the clickable prototype in `web/` into the working frontend of Sentinel. Today it reads a static
+snapshot, so decisions, approvals, exports and retrains only *look* like they happen. After Phase 6 every
+screen reads live data, every action is saved and audited exactly as it is in the Streamlit dashboard, and
+people sign in with a real account whose role decides what they see.
+
+The look stays as it is (Pulse, `web/DESIGN.md`). The rules stay where they are: `amlengine/dashboard/services.py`
+checks roles, masks personal data and writes the audit log. The new code is a thin layer over it, never a
+second copy of the rules.
+
+## Shape
+
+```
+browser ── web/ (React + Vite + coss, Pulse)
+   │  same-origin fetch, /api/*
+   ▼
+amlengine/api/  (FastAPI)  ── sessions, JSON in/out, errors → HTTP codes
+   │  plain function calls
+   ▼
+amlengine/dashboard/services.py + access.py   (unchanged rules, roles, masking, audit)
+   │
+   ▼
+SQLite/Postgres read model · run folders · watcher state · models/ · audit_log.jsonl
+```
+
+- **New package** `amlengine/api/`: `app.py` (routes), `session.py` (sign-in, cookies), `deps.py` (settings,
+  engine, connector, current user). Reuses `Settings.load`, `db.connect`, `connectors.make` the way
+  `dashboard/app.py` does.
+- **New optional dependency group** `api = ["fastapi>=0.115", "uvicorn>=0.30"]` in `pyproject.toml`.
+- **New command** `amlengine api serve [--port 8000]`. In development Vite proxies `/api` to it, so the browser
+  sees one origin. For a demo or a bank install, `amlengine api serve --web web/dist` also serves the built
+  frontend: one process, one port.
+- **Streamlit stays** until the web frontend covers everything it does (see "Open decisions").
+
+## Sign-in and sessions
+
+- `POST /api/session` with name + password calls `access.authenticate`. That already does scrypt checks,
+  the 5-failures-in-15-minutes lockout, constant-time handling of unknown names, and audit entries.
+- On success the server creates a random session id (kept server-side in a new `sessions` table: id, user,
+  role, created, last_seen) and sets it as a cookie: `HttpOnly`, `SameSite=Strict`, `Secure` outside localhost.
+  No token in local storage.
+- Sessions end after `session_minutes` (config/dashboard.yaml, today 30) without activity, and on
+  `DELETE /api/session` (sign out). Both are audited.
+- Every write request must carry the header `X-Sentinel: 1`; with `SameSite=Strict` this blocks cross-site form
+  posts.
+- **The role comes from the account.** The prototype's "pick a role" on sign-in and "Switch role" in the user
+  menu are removed. Someone who needs two roles gets two accounts, as in the Streamlit dashboard.
+
+## API
+
+Every route calls one service function and nothing else. `AccessDenied` → 403, `ActionError`/`ValueError` →
+400 (404 when the message is "no item/run/proposal"), no session → 401. The body of an error is
+`{"error": "<the service's own message>"}`, which the screen shows in its toast as is.
+
+| Method & path | Service call | Role (from config) |
+| --- | --- | --- |
+| `POST /api/session` · `DELETE /api/session` · `GET /api/session` | `access.authenticate` | anyone / signed in |
+| `GET /api/public` | `public_facts`: number of policies, profile version, whether any user exists | anyone |
+| `GET /api/meta` | `meta`: this user's role, permissions, role titles, policy titles | signed in |
+| `GET /api/queue/runs` | `queue_runs` | queue.view |
+| `GET /api/queue/{run}?decided=&all=` | `queue` (+ customer name, see below) | queue.view |
+| `GET /api/queue/{run}/{item}` | `item_detail` | queue.view |
+| `POST /api/queue/{run}/{item}/actions` `{action, note}` | `act_on_item` | queue.decide |
+| `GET /api/proposals?decided=` · `GET /api/proposals/{id}` | `proposals`, `proposal` | proposals.view |
+| `POST /api/proposals/{id}/decision` `{approve, note}` | `decide_proposal` | proposals.decide |
+| `GET /api/runs` | `runs_list` | compliance.view |
+| `GET /api/runs/{run}/policies` · `/fatf` | `compliance_by_policy`, `compliance_by_fatf` | compliance.view |
+| `GET /api/trend` | `trend` | compliance.view |
+| `GET /api/audit?event=&limit=` | `audit_trail` | audit.view |
+| `POST /api/runs/{run}/evidence` → zip download | `export_evidence` | evidence.export |
+| `GET /api/models` · `GET /api/models/feedback` | `model_status`, `feedback_volume` | models.view |
+| `POST /api/models/drift` | `drift_check` | models.view |
+| `POST /api/models/{kind}/retrain` | `retrain` | models.retrain |
+
+Two small additions to the service layer, both with tests:
+
+1. **Customer names in the queue list.** The prototype shows names in the list, but `queue()` returns only
+   customer ids. Add an optional `connector` argument that adds `customer_name`, masked by the same
+   `sees_personal_data` rule as `item_detail`.
+2. **`meta(s, user)`**: role titles, this user's permissions, and policy titles from the catalogue, so the
+   frontend never hard-codes them.
+
+## Frontend changes
+
+- `src/lib/snapshot.ts` becomes `src/lib/types.ts` (types only) plus `src/lib/api.ts` (a typed `fetch` client
+  that sends the cookie and `X-Sentinel`, and turns error bodies into messages).
+- Data loading and refresh with **TanStack Query**: cached reads, a refetch after each action, and a 401 from
+  any call returns to sign-in with "Your session ended. Sign in again."
+- Each screen swaps `snapshot.*` for queries and its fake `setTimeout` toasts for real mutations. The toasts
+  keep their wording but show the server's message (for example the "Fed back for retraining as the decision
+  on …" line).
+- Screens are shown from the user's permissions in `/api/meta`, not from a hard-coded role list.
+- Sign-in page: name + password only. Its stats panel shows only what is safe before sign-in (number of
+  policies, profile version); open-alert and model counts move inside.
+- Loading states use the existing `skeleton`; empty states use `empty` with the command that fills them
+  (for example "No run with a ranked queue yet. Run `amlengine assess --ml`, then `amlengine dashboard load`.").
+- `web/scripts/export_snapshot.py` and `src/data/snapshot.json` are deleted at the end of the phase.
+
+## Long-running actions
+
+Retrain can take a minute or more; drift and evidence export take seconds. v1 keeps them as ordinary requests
+with a loading toast and a 5-minute server timeout. If retrain proves too slow, a later step can move it to a
+background job with a status endpoint. (Open decision 3.)
+
+## Build steps
+
+Stacked branches from `ui/redesign`, as in earlier phases, each with its tests:
+
+| Step | Branch | What lands |
+| --- | --- | --- |
+| 6.1 | `phase-6/api` | `amlengine/api`, sessions table, sign-in/out, `/api/meta`, error mapping, `api serve`, Vite proxy |
+| 6.2 | `phase-6/queue` | queue routes + names in list; Queue screen on live data |
+| 6.3 | `phase-6/proposals` | proposal routes; Proposals screen on live data |
+| 6.4 | `phase-6/auditor` | runs, compliance, trend, audit, evidence download; Compliance screen live |
+| 6.5 | `phase-6/models` | model routes; Models screen live |
+| 6.6 | `phase-6/gate` | serve built frontend, delete snapshot, README, Gate 6 |
+
+## Gate 6 (all must pass)
+
+1. Every route refuses every role without the permission (403), and refuses no session (401).
+2. Personal data is masked in the queue list, item detail and audit trail for roles without
+   `sees_personal_data`, through the API, not only on screen.
+3. Each write (decision, note, escalation, proposal decision, export, drift, retrain) adds exactly one dashboard
+   action row and the matching audit entries; sign-in, sign-out and each session ending (expired, account
+   changed) add one audit entry, as Streamlit's sign-in does. The chain stays intact.
+4. A write without `X-Sentinel` is refused; an expired session is refused.
+5. The lockout still holds after 5 bad passwords through the API.
+6. The same action through Streamlit and through the API leaves the same rows (same service function).
+7. `npm run build` passes with no type errors; a browser smoke test signs in as each role, does that role's
+   main action, and sees it saved after a reload.
+
+Gate 5 keeps passing unchanged.
+
+## Out of scope for Phase 6
+
+Single sign-on, user management screens (stays `amlengine dashboard users`), a live watcher run, approving
+model cards from the screen (cards are still signed in `docs/models/`), mobile layouts beyond what the
+prototype already does.
+
+## Open decisions for you
+
+1. **Streamlit:** retire it once Gate 6 passes, or keep it alongside as a fallback?
+2. **Proposals with no live watcher state:** the officer screen will be empty until a watcher run happens.
+   Show the empty state, or add a `--demo-proposals` option that loads the Gate 4 fixtures into a separate
+   demo state folder (clearly marked "fixture" on screen, as in the prototype)?
+3. **Retrain:** an ordinary request for v1 (simplest), or a background job from the start?
+4. **Demo accounts:** today only one analyst account exists. Should I add a script that creates one account
+   per role for local testing (passwords generated and written to a git-ignored file, never shown in chat)?
