@@ -146,7 +146,7 @@ def test_unknown_items_and_actions(world):
     assert r.status_code == 400 and "unknown action" in r.json()["error"]
 
 
-def test_the_api_and_streamlit_leave_the_same_rows(world):
+def test_the_api_and_the_service_layer_leave_the_same_rows(world):
     s, eng, con = world
     rows = sv.queue(eng, s, sv.User("Ana", "analyst"), RUN, only_above_cutoff=False, include_decided=True)
     a, b = rows[-1], rows[-2]

@@ -119,6 +119,7 @@ Stacked branches from `ui/redesign`, as in earlier phases, each with its tests:
 | 6.4 | `phase-6/auditor` | runs, compliance, trend, audit, evidence download; Compliance screen live |
 | 6.5 | `phase-6/models` | model routes; Models screen live |
 | 6.6 | `phase-6/gate` | serve built frontend, delete snapshot, README, Gate 6 |
+| 6.7 | `phase-6/retire-streamlit` | Streamlit retired (decision 1); Gate 5 through the API; see below |
 
 ## Gate 6 (all must pass)
 
@@ -155,9 +156,43 @@ Single sign-on, user management screens (stays `amlengine dashboard users`), a l
 model cards from the screen (cards are still signed in `docs/models/`), mobile layouts beyond what the
 prototype already does.
 
+## Step 6.7: retiring Streamlit
+
+Built on `phase-6/retire-streamlit`. The web screens replace it; the rules it used stay, because the API calls the same
+`amlengine/dashboard` services, database and audit log. Git history keeps the Streamlit code if it is ever wanted.
+
+**Removed**
+- `amlengine/dashboard/app.py` (the Streamlit screens) and the `streamlit` package from the `dashboard` extra.
+- `amlengine dashboard serve`. For one release it stays as a command that prints "Retired: use
+  `amlengine api serve`" and exits with an error, so old notes and scripts fail clearly rather than oddly.
+- The five tests that drive Streamlit screens (`test_the_screen_*`, the sign-in screen tests). What they checked
+  is already covered through the API (`tests/test_api_*.py`) or moves there.
+- The `sentinel-dashboard` entry in `.claude/launch.json` (outside the repository).
+
+**Kept, unchanged:** `dashboard load`, `dashboard users`, the services, the database, sign-in rules, lockout and
+masking. The package keeps the name `amlengine/dashboard`: renaming it would touch every import for no gain.
+
+**Gate 5 (the hard part).** Gate 5 drives its role checks through Streamlit, and Gate 6 requires it to keep
+passing. Recommended: Gate 5 keeps its 21 checks and their meaning, but drives them through the API instead of
+Streamlit. That means a real sign-in, a wrong password refused, each role offered only its own screen (from
+`/api/meta`), and each role completing its tasks; the cross-role refusals, audit, reasons and earlier-gate
+checks stay as they are. `amlengine dashboard gate` keeps working. The alternative, freezing Gate 5 at its
+last pass and folding what is left into Gate 6, loses a gate that can still be rerun, so it is not recommended.
+
+**Gate 6 changes.** Check 6 ("the same action through Streamlit and through the API leaves the same rows")
+becomes "the same action through the service layer and through the API leaves the same rows", which is what it
+proved anyway: both paths end in one service function. Still 12 checks; Gate 5 is still among them.
+
+**Docs.** The README's dashboard sections describe the web screens; Gate 5's text says it runs through the API;
+`docs/bank_readiness.md` drops its "Streamlit or a full web app" question; the web README stops calling Streamlit
+"unchanged".
+
+**Done when:** no `streamlit` import or dependency remains; Gates 5 and 6 pass; the full suite passes; the four-role
+browser smoke test passes again.
+
 ## Open decisions for you
 
-1. **Streamlit:** retire it once Gate 6 passes, or keep it alongside as a fallback?
+1. ~~Streamlit~~ **Decided 2026-12-13: retire it** (step 6.7, below).
 2. ~~Proposals with no live watcher state~~ **Decided in 6.3: both.** Without a watcher run the officer sees an
    empty state naming `amlengine watch run --live`. `amlengine api serve --demo [DIR]` runs on a separate copy
    (database, audit log, data, profile, policies, watcher state; default DIR `dashboard/demo`) seeded from the

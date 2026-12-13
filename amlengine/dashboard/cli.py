@@ -1,9 +1,5 @@
-"""`amlengine dashboard ...`: load runs, manage sign-ins, start the screens."""
+"""`amlengine dashboard ...`: load runs, manage sign-ins, run Gate 5. The screens are `amlengine api serve`."""
 from __future__ import annotations
-
-import subprocess
-import sys
-from pathlib import Path
 
 from . import connectors, db
 from .settings import Settings
@@ -27,11 +23,10 @@ def run(args) -> int:
             print(f"  {name:14} {n:>7,} rows")
         return 0
     if args.action == "serve":
-        app = Path(__file__).with_name("app.py")
-        cmd = [sys.executable, "-m", "streamlit", "run", str(app), "--server.port", str(args.port),
-               "--server.address", "localhost", "--server.headless", "true", "--browser.gatherUsageStats", "false", "--", str(args.config)]
-        print("Starting the dashboard on http://localhost:%d (local only). Ctrl+C to stop." % args.port)
-        return subprocess.call(cmd)
+        # Kept for one release so old notes and scripts fail clearly (spec step 6.7).
+        print("Retired: the Streamlit dashboard was replaced by the web screens. "
+              "Run `amlengine api serve` (build them first with `npm run build` in web/).")
+        return 1
     if args.action == "gate":
         import getpass
         from ..audit import AuditLog

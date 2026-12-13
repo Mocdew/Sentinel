@@ -141,7 +141,7 @@ def test_unknown_proposals_are_404(world):
     assert r.status_code == 404 and r.json()["error"] == "no proposal WP-9999"
 
 
-def test_the_api_and_streamlit_leave_the_same_rows(world):
+def test_the_api_and_the_service_layer_leave_the_same_rows(world):
     _, demo, _ = world
     sv.decide_proposal(db.connect(demo.database_url), demo, sv.User("Olu", "officer"), "WP-0005", False, "same")
     client_for(demo).post("/api/proposals/WP-0006/decision", json={"approve": False, "note": "same"}, headers=H)

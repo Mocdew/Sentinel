@@ -59,5 +59,5 @@ def build_world(tmp: Path, seed: int = 11) -> Settings:
     s.profile_path = profile
     s.watch_state = tmp / "watch"
     s.extra = {"drafts_dir": tmp / "drafts", "models_dir": tmp / "models", "cards_dir": tmp / "cards",
-               "test_mode": True, "session_minutes": 30}
+               "session_minutes": 30}
     return s

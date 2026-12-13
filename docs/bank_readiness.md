@@ -51,7 +51,7 @@ methods, and name it in `config/dashboard.yaml`.
   service is called except the watcher's official sources, through the bank's proxy.
 - **Sign-in:** replace the local users file with the bank's single sign-on (the screens
   only need a name and a role), and map the bank's groups to the four roles.
-- **Serving:** `amlengine dashboard serve` listens on localhost only. Put it behind the
+- **Serving:** `amlengine api serve` listens on localhost only. Put it behind the
   bank's reverse proxy with TLS; don't expose it directly.
 - **Schedules:** nightly assessment run, `dashboard load` after each run, watcher checks
   daily (FATF lists change after each plenary, the UN list at any time), drift check weekly.
@@ -80,4 +80,3 @@ methods, and name it in `config/dashboard.yaml`.
 - Which systems hold the evidence, and how access is granted.
 - Whether the bank allows a language model to help read regulations, and under what
   controls (the watcher uses fixed text patterns today).
-- Whether the Streamlit tool is enough or a full web app is wanted later.

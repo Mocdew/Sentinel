@@ -3,14 +3,12 @@ import json
 from pathlib import Path
 
 import pytest
-from streamlit.testing.v1 import AppTest
 
 from amlengine.audit import AuditLog
 from amlengine.dashboard import connectors, db, services as sv
 from amlengine.ml.governance import feedback_path
 from tests.dashboard_env import build_world
 
-APP = str(Path(sv.__file__).with_name("app.py"))
 ANALYST = sv.User("Ana Analyst", "analyst")
 
 
@@ -72,19 +70,3 @@ def test_escalation_needs_a_note_and_other_roles_are_refused(world):
         with pytest.raises(sv.AccessDenied):
             sv.act_on_item(eng, s, sv.User("x", role), con, "run-test", item, "true_positive")
     assert db.counts(eng)["actions"] == 0
-
-
-def test_the_screen_shows_the_queue_and_records_a_decision(world):
-    s, eng, _ = world
-    at = AppTest.from_file(APP, default_timeout=60)
-    at.session_state["settings"] = s
-    at.session_state["test_user"] = ANALYST
-    at.run()
-    assert not at.exception, at.exception
-    assert at.header[0].value == "Alert queue"
-    assert len(at.dataframe[0].value) == 3
-    at.text_area(key="q_note").input("escalating for a second look").run()
-    at.button(key="qb_escalate").click().run()
-    assert not at.exception, at.exception
-    assert any("Escalated recorded" in m.value for m in at.success)
-    assert db.counts(eng)["actions"] == 1

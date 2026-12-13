@@ -13,7 +13,7 @@ ml = ["scikit-learn>=1.5", "lightgbm>=4.3", "networkx>=3.3", "shap>=0.46", "rapi
 # Phase 4 watcher: live fetching and HTML reading. Offline runs and tests need neither network nor login.
 watcher = ["requests>=2.31", "beautifulsoup4>=4.12"]
 # Phase 5 dashboard. PostgreSQL also needs a driver, e.g. psycopg[binary].
-dashboard = ["streamlit>=1.40", "sqlalchemy>=2.0"]
+dashboard = ["sqlalchemy>=2.0"]
 # Phase 6 web API behind web/. Uses the dashboard's service layer, so install with the dashboard extras.
 api = ["fastapi>=0.115", "uvicorn>=0.30"]
 

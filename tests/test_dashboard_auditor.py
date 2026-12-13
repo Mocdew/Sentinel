@@ -1,15 +1,12 @@
 """Step 5.3: the auditor's read-only view: scores, trend, audit trail and evidence export."""
 import json
 import zipfile
-from pathlib import Path
 
 import pytest
-from streamlit.testing.v1 import AppTest
 
 from amlengine.dashboard import connectors, db, services as sv
 from tests.dashboard_env import build_world
 
-APP = str(Path(sv.__file__).with_name("app.py"))
 AUDITOR = sv.User("Ada Auditor", "auditor")
 
 
@@ -69,18 +66,3 @@ def test_auditor_is_read_only_and_others_cannot_audit(world):
             sv.audit_trail(s, sv.User("x", role))
         with pytest.raises(sv.AccessDenied):
             sv.export_evidence(eng, s, sv.User("x", role), "run-test")
-
-
-def test_the_screen_shows_scores_and_exports(world):
-    s, _ = world
-    at = AppTest.from_file(APP, default_timeout=60)
-    at.session_state["settings"] = s
-    at.session_state["test_user"] = AUDITOR
-    at.run()
-    assert not at.exception, at.exception
-    assert at.header[0].value == "Compliance and audit trail"
-    assert len(at.dataframe[0].value) == 12
-    assert any("Audit chain intact" in m.value for m in at.success)
-    at.button(key="a_export").click().run()
-    assert not at.exception, at.exception
-    assert any("Evidence pack written" in m.value for m in at.success)

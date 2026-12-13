@@ -1,10 +1,10 @@
 # Sentinel web frontend
 
 The new dashboard, built with [coss ui](https://coss.com/ui) (Base UI + Tailwind v4) on React + Vite, over the web
-API in `amlengine/api` (Phase 6, `docs/web_frontend_spec.md`). The Streamlit dashboard is unchanged.
+API in `amlengine/api` (Phase 6, `docs/web_frontend_spec.md`). It replaced the Streamlit dashboard (retired in step 6.7).
 
 Every screen reads live data, and every decision, approval, export, drift check and retrain is saved and audited
-through the same service functions as Streamlit. Gate 6 (`amlengine api gate`) checks it.
+through the service functions in `amlengine/dashboard/services.py`. Gate 6 (`amlengine api gate`) checks it.
 
 ## Run
 

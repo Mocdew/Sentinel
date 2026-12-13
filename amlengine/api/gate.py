@@ -10,7 +10,8 @@ the queue but not see personal data), driven through the API with real sign-ins 
      add one audit entry; the chain stays intact
   4. a write without the X-Sentinel header is refused; an expired session is refused
   5. the lockout holds after 5 bad passwords through the API
-  6. the same action through Streamlit and through the API leaves the same rows
+  6. the same action through the service layer and through the API leaves the same rows (both paths end in
+     one service function; until step 6.7 the other path was the Streamlit screen)
   7. the screens build (`npm run build`) and the API serves them with its security headers
   8. Gate 5 still passes
 
@@ -34,7 +35,7 @@ from ..audit import AuditLog
 from ..config import DEFAULT_POLICIES, ROOT
 from ..dashboard import access, connectors, db, services as sv
 from ..dashboard.demo import build_world
-from ..dashboard.gate import PW, USERS, _signed_in
+from ..dashboard.gate import PW, USERS
 from ..dashboard.settings import DEFAULT_DASHBOARD
 from . import session
 from .app import create_app
@@ -183,29 +184,29 @@ def run_gate6(*, work: Path | None = None, dashboard_config: Path = DEFAULT_DASH
     check("Each role is refused (403) every route outside its permissions, and reads its own (200)",
           not wrong and _n_actions(eng) == rows_before, "; ".join(wrong[:6]))
 
-    # 6 (first, while the queue is untouched). The same action through Streamlit and through the API
-    at = _signed_in(s, "analyst")
-    at.button(key="qb_true_positive").click().run()
-    via_streamlit = _last_actions(eng, 1)[0]
-    audit_streamlit = _audit(s)[-1]
+    # 6 (first, while the queue is untouched). The same action through the service layer and through the API
+    first = sv.queue(eng, s, analyst, "run-test")[0]["item_id"]
+    sv.act_on_item(eng, s, analyst, con, "run-test", first, "true_positive", "")
+    via_service = _last_actions(eng, 1)[0]
+    audit_service = _audit(s)[-1]
     ac = client(USERS["analyst"])
     open_items = ac.get("/api/queue/run-test").json()
     write("Analyst marks true positive", ac, f"/api/queue/run-test/{quote(open_items[0]['item_id'], safe='')}/actions",
           {"action": "true_positive", "note": ""})
     via_api = _last_actions(eng, 1)[0]
     audit_api = _audit(s)[-1]
-    same = (not at.exception and via_streamlit["item_id"] != via_api["item_id"]
-            and {k: via_streamlit[k] for k in ("actor", "role", "action", "note")}
+    same = (via_service["item_id"] != via_api["item_id"]
+            and {k: via_service[k] for k in ("actor", "role", "action", "note")}
             == {k: via_api[k] for k in ("actor", "role", "action", "note")}
-            and set(via_streamlit["details"]) == set(via_api["details"])
-            and audit_streamlit["event"] == audit_api["event"] == "dashboard_action"
-            and set(audit_streamlit["details"]) == set(audit_api["details"]))
-    check("The same action through Streamlit and through the API leaves the same rows", same,
-          f"streamlit {via_streamlit['action']} {sorted(via_streamlit['details'])}; "
+            and set(via_service["details"]) == set(via_api["details"])
+            and audit_service["event"] == audit_api["event"] == "dashboard_action"
+            and set(audit_service["details"]) == set(audit_api["details"]))
+    check("The same action through the service layer and through the API leaves the same rows", same,
+          f"service {via_service['action']} {sorted(via_service['details'])}; "
           f"api {via_api['action']} {sorted(via_api['details'])}")
 
     # 3. one row and one audit entry per write
-    target = next(r for r in every if r["item_id"] != via_streamlit["item_id"] and r["item_id"] != via_api["item_id"])
+    target = next(r for r in every if r["item_id"] != via_service["item_id"] and r["item_id"] != via_api["item_id"])
     full_name = con.customer(target["customer_id"])["full_name"]
     path = f"/api/queue/run-test/{quote(target['item_id'], safe='')}/actions"
     write("Analyst adds a note", ac, path, {"action": "note", "note": f"Called {full_name} about the transfers"})

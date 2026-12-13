@@ -13,8 +13,8 @@
   models         list, build, validate or retrain model versions; check drift
   feedback       record an analyst's decision on an alert (feeds retraining)
   watch          the regulatory watcher: check sources, review proposals (phase 4)
-  dashboard      load runs into the dashboard database, manage sign-ins, start the dashboard (phase 5)
-  api            serve the web API behind the new screens in web/ (phase 6)
+  dashboard      load runs into the dashboard database, manage sign-ins, run Gate 5 (phase 5)
+  api            serve the web screens and their API, run Gate 6 (phase 6)
 """
 from __future__ import annotations
 
@@ -467,11 +467,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)
     p.set_defaults(func=cmd_watch)
 
-    p = sub.add_parser("dashboard", help="the dashboard: load runs, manage sign-ins, start it")
+    p = sub.add_parser("dashboard", help="the dashboard data: load runs, manage sign-ins, run Gate 5")
     p.add_argument("action", choices=["load", "serve", "users", "gate"])
     p.add_argument("rest", nargs="*", help="users: add NAME ROLE | remove NAME | list")
     p.add_argument("--config", type=Path, default=ROOT / "config" / "dashboard.yaml")
-    p.add_argument("--port", type=int, default=8501)
     p.set_defaults(func=cmd_dashboard)
 
     p = sub.add_parser("api", help="the web API behind the new screens in web/ (phase 6)")

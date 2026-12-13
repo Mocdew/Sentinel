@@ -2,7 +2,6 @@
 from pathlib import Path
 
 import pytest
-from streamlit.testing.v1 import AppTest
 
 from amlengine.config import DEFAULT_POLICIES, Profile
 from amlengine.dashboard import db, services as sv
@@ -10,7 +9,6 @@ from amlengine.watcher.fetch import OfflineFetcher
 from amlengine.watcher.run import run_watch
 from tests.dashboard_env import build_world
 
-APP = str(Path(sv.__file__).with_name("app.py"))
 FIX = Path(__file__).parent / "fixtures" / "watcher"
 OFFICER = sv.User("Olu Officer", "officer")
 
@@ -65,18 +63,3 @@ def test_other_roles_cannot_see_or_decide_proposals(world):
         with pytest.raises(sv.AccessDenied):
             sv.decide_proposal(eng, s, sv.User("x", role), "WP-0001", True, "x")
     assert Profile.load(s.profile_path).version == 1
-
-
-def test_the_screen_rejects_with_a_reason(world):
-    s, eng = world
-    at = AppTest.from_file(APP, default_timeout=60)
-    at.session_state["settings"] = s
-    at.session_state["test_user"] = OFFICER
-    at.run()
-    assert not at.exception, at.exception
-    assert at.header[0].value == "Proposed changes" and len(at.dataframe[0].value) == 4
-    at.text_area(key="p_note").input("waiting for national confirmation").run()
-    at.button(key="pb_reject").click().run()
-    assert not at.exception, at.exception
-    assert any("rejected" in m.value for m in at.success)
-    assert sv.proposal(s, OFFICER, "WP-0001")["status"] == "rejected"
