@@ -143,10 +143,10 @@ export function AppShell({
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton size="lg" tooltip="Sentinel">
-                <Seal className="-ms-1 size-9" seed="sentinel" size={36} value={0.55} />
+                <Seal className="-ms-1" seed="sentinel" size={34} value={0.55} />
                 <div className="grid flex-1 text-left leading-tight">
-                  <span className="truncate font-display text-base">Sentinel</span>
-                  <span className="truncate text-muted-foreground text-xs">AML compliance</span>
+                  <span className="truncate font-medium text-body tracking-[-0.02em]">Sentinel</span>
+                  <span className="eyebrow truncate">AML compliance</span>
                 </div>
               </SidebarMenuButton>
             </SidebarMenuItem>
@@ -166,8 +166,10 @@ export function AppShell({
             <SidebarMenuItem>
               <Menu>
                 <MenuTrigger render={<SidebarMenuButton size="lg" />}>
-                  <Avatar className="size-8 rounded-lg">
-                    <AvatarFallback className="rounded-lg text-xs">{initials(user.name)}</AvatarFallback>
+                  <Avatar className="size-8 rounded-full">
+                    <AvatarFallback className="rounded-full bg-pulse font-medium text-micro text-pulse-ink">
+                      {initials(user.name)}
+                    </AvatarFallback>
                   </Avatar>
                   <div className="grid flex-1 text-left leading-tight">
                     <span className="truncate font-medium">{user.name}</span>
@@ -202,16 +204,22 @@ export function AppShell({
                     <MenuSubPopup>
                       <MenuRadioGroup onValueChange={(v) => onTheme(v as Theme)} value={theme}>
                         <MenuRadioItem closeOnClick value="light">
-                          <SunIcon aria-hidden="true" />
-                          Light
+                          <span className="col-start-2 flex items-center gap-2">
+                            <SunIcon aria-hidden="true" />
+                            Light
+                          </span>
                         </MenuRadioItem>
                         <MenuRadioItem closeOnClick value="dark">
-                          <MoonIcon aria-hidden="true" />
-                          Dark
+                          <span className="col-start-2 flex items-center gap-2">
+                            <MoonIcon aria-hidden="true" />
+                            Dark
+                          </span>
                         </MenuRadioItem>
                         <MenuRadioItem closeOnClick value="system">
-                          <MonitorIcon aria-hidden="true" />
-                          System
+                          <span className="col-start-2 flex items-center gap-2">
+                            <MonitorIcon aria-hidden="true" />
+                            System
+                          </span>
                         </MenuRadioItem>
                       </MenuRadioGroup>
                     </MenuSubPopup>
@@ -229,13 +237,16 @@ export function AppShell({
         <SidebarRail />
       </Sidebar>
       <SidebarInset className="min-w-0">
-        <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-3 border-b bg-background px-4">
+        <header className="glass sticky top-0 z-10 flex h-14 shrink-0 items-center gap-3 border-b px-4 shadow-none!">
           <SidebarTrigger className="-ms-1" />
           <Separator className="h-4" orientation="vertical" />
-          <h1 className="text-lg">{current?.title}</h1>
+          <h1 className="text-h3">{current?.title}</h1>
           <div className="ms-auto flex items-center gap-3">
             {actions}
-            <span className="hidden text-muted-foreground text-xs md:inline">Prototype on the 29 Nov snapshot</span>
+            <span className="eyebrow hidden items-center gap-2 rounded-full border px-3 py-1 md:inline-flex">
+              <span aria-hidden="true" className="size-1.5 animate-breathe rounded-full bg-pulse" />
+              Prototype, 29 Nov snapshot
+            </span>
           </div>
         </header>
         <div className="min-w-0 flex-1">{children}</div>

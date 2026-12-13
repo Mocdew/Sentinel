@@ -1,6 +1,6 @@
-import { ArrowLeftIcon, ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
+import { ArrowLeftIcon, ChevronRightIcon, ExternalLinkIcon, FlaskConicalIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Stamp } from "@/components/seal";
+import { StatusMark } from "@/components/seal";
 import type { SessionUser } from "@/components/sign-in";
 import {
   AlertDialog,
@@ -69,8 +69,8 @@ export function ProposalsScreen({ user, onCount }: { user: SessionUser; onCount:
       <button
         aria-current={p.id === selectedId || undefined}
         className={cn(
-          "flex w-full flex-col gap-1 border-b px-5 py-3.5 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent",
-          p.id === selectedId && "bg-bond shadow-[inset_3px_0_0_var(--intaglio)] hover:bg-bond",
+          "flex w-full flex-col gap-1 border-b px-5 py-3.5 text-left outline-none transition-colors duration-200 hover:bg-text/4 focus-visible:bg-text/4",
+          p.id === selectedId && "bg-surface shadow-[inset_2px_0_0_var(--pulse)] hover:bg-surface",
         )}
         onClick={() => {
           setSelectedId(p.id);
@@ -79,32 +79,38 @@ export function ProposalsScreen({ user, onCount }: { user: SessionUser; onCount:
         }}
         type="button"
       >
-        <span className="flex items-baseline justify-between gap-3 text-xs">
-          <span className="text-muted-foreground">{CHANGE_LABEL[p.change.kind] ?? humanize(p.change.kind)}</span>
-          <span className={cn(p.status === "pending" ? "text-muted-foreground" : "text-foreground")}>
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="eyebrow">{CHANGE_LABEL[p.change.kind] ?? humanize(p.change.kind)}</span>
+          <span
+            className={cn(
+              "font-mono text-micro",
+              p.status === "pending" ? "text-faint" : p.status === "approved" ? "text-positive" : "text-negative",
+            )}
+          >
             {p.status === "pending" ? p.id : humanize(p.status)}
           </span>
         </span>
-        <span className="line-clamp-2 font-medium text-sm leading-snug">{p.summary}</span>
+        <span className="line-clamp-2 font-medium text-small leading-snug">{p.summary}</span>
       </button>
     </li>
   );
 
   return (
     <div className="grid h-[calc(100svh-3.5rem)] min-h-0 lg:grid-cols-[21rem_minmax(0,1fr)]">
-      <aside className={cn("flex min-h-0 flex-col border-e", mobileDetail && "max-lg:hidden")}>
+      <aside className={cn("flex min-h-0 flex-col border-e bg-bg-sunken/60", mobileDetail && "max-lg:hidden")}>
         <div className="border-b px-5 pt-5 pb-4">
-          <p className="font-display text-2xl">
-            {pending.length} <span className="text-base text-muted-foreground">to decide</span>
+          <p className="flex items-baseline gap-2">
+            <span className="font-display text-display-3 leading-none">{pending.length}</span>
+            <span className="eyebrow">to decide</span>
           </p>
-          <p className="mt-1 text-muted-foreground text-xs">
+          <p className="mt-3 text-muted-foreground text-small">
             Drafted by the regulatory watcher from what it read. Nothing changes until you approve.
           </p>
         </div>
         <ScrollArea className="min-h-0 flex-1">
           <ul aria-label="Proposals to decide">{pending.map(row)}</ul>
           <Collapsible>
-            <CollapsibleTrigger className="flex w-full items-center gap-1.5 px-5 py-3 text-muted-foreground text-sm hover:text-foreground">
+            <CollapsibleTrigger className="flex w-full items-center gap-1.5 px-5 py-3 text-muted-foreground text-small hover:text-foreground">
               <ChevronRightIcon aria-hidden="true" className="size-4 transition-transform in-data-panel-open:rotate-90" />
               Decided ({decided.length})
             </CollapsibleTrigger>
@@ -165,37 +171,41 @@ function ProposalDoc({
           <ArrowLeftIcon aria-hidden="true" />
           Proposals
         </Button>
-        <article className="rounded-[10px] border bg-bond">
-          <header className="relative p-6 sm:p-8">
-            <p className="text-muted-foreground text-sm">
-              Proposal {p.id}, {CHANGE_LABEL[p.change.kind]?.toLowerCase() ?? humanize(p.change.kind).toLowerCase()},
-              FATF {p.source.fatf.join(" and ")}
+        <article className="overflow-hidden rounded-lg border bg-surface shadow-md">
+          <header className="relative overflow-hidden p-6 sm:p-8">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-24 -right-24 size-80 rounded-full blur-3xl"
+              style={{ background: "radial-gradient(circle, var(--glow-1), transparent 65%)" }}
+            />
+            <p className="eyebrow relative">
+              Proposal {p.id} · {CHANGE_LABEL[p.change.kind] ?? humanize(p.change.kind)} · FATF {p.source.fatf.join(", ")}
             </p>
-            <h2 className="mt-2 max-w-[28ch] text-2xl leading-tight">{p.summary}</h2>
-            <p className="mt-3 max-w-prose text-muted-foreground text-sm">
+            <h2 className="relative mt-3 max-w-[24ch] font-display text-display-3">{p.summary}</h2>
+            <p className="relative mt-4 max-w-prose text-muted-foreground">
               Approving changes {what} and keeps the current version, so it can be restored.
             </p>
             {p.status !== "pending" && (
               <div className="absolute end-6 top-6 sm:end-8 sm:top-8">
-                <Stamp fresh={fresh} tone={p.status === "approved" ? "intaglio" : "seal"}>
+                <StatusMark fresh={fresh} icon={p.status === "approved" ? "check" : "x"} tone={p.status === "approved" ? "positive" : "negative"}>
                   {humanize(p.status)}
-                </Stamp>
+                </StatusMark>
               </div>
             )}
           </header>
 
           <section className="border-t px-6 py-6 sm:px-8">
-            <h3 className="text-base">The change</h3>
+            <h3 className="eyebrow">The change</h3>
             <Redline next={p.new_value} prev={p.old_value} />
           </section>
 
           <section className="border-t px-6 py-6 sm:px-8">
-            <h3 className="text-base">Exhibit: the source</h3>
-            <figure className="mt-3">
-              <blockquote className="border-intaglio border-s-2 ps-4 text-lg leading-relaxed">{p.change.evidence}</blockquote>
-              <figcaption className="mt-3 text-muted-foreground text-sm">
+            <h3 className="eyebrow">Exhibit: the source</h3>
+            <figure className="mt-4 rounded-md bg-bg-sunken p-5">
+              <blockquote className="border-pulse border-s-2 ps-4 text-lead">{p.change.evidence}</blockquote>
+              <figcaption className="mt-4 text-muted-foreground text-small">
                 <a
-                  className="inline-flex items-center gap-1 text-foreground underline decoration-guilloche underline-offset-4 hover:decoration-intaglio"
+                  className="inline-flex items-center gap-1 text-foreground underline decoration-border-strong underline-offset-4 transition-colors hover:decoration-pulse"
                   href={p.source.url}
                   rel="noreferrer"
                   target="_blank"
@@ -203,23 +213,28 @@ function ProposalDoc({
                   {p.source.title}
                   <ExternalLinkIcon aria-hidden="true" className="size-3.5" />
                 </a>
-                , read {dateTime(p.source.fetched_at)}. A copy is kept with fingerprint {p.source.snapshot_sha256.slice(0, 12)}.
+                , read {dateTime(p.source.fetched_at)}. A copy is kept with fingerprint{" "}
+                <span className="font-mono text-text-2">{p.source.snapshot_sha256.slice(0, 12)}</span>.
               </figcaption>
             </figure>
             {p.fixture && (
-              <p className="mt-4 rounded-md bg-warning/10 px-3 py-2 text-sm text-warning-foreground">
-                This source is invented, from the Gate 4 test pages. No live regulator page has been read yet.
+              <p className="mt-4 flex items-start gap-2 rounded-md bg-warning-soft px-3 py-2.5 text-small text-warning">
+                <FlaskConicalIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                <span>
+                  <strong className="font-medium">Test source.</strong> Invented, from the Gate 4 test pages. No live
+                  regulator page has been read yet.
+                </span>
               </p>
             )}
           </section>
 
           <section className="border-t px-6 py-6 sm:px-8">
-            <h3 className="text-base">Policies it affects</h3>
+            <h3 className="eyebrow">Policies it affects</h3>
             {p.affected_policies.length ? (
               <ul className="mt-2">
                 {p.affected_policies.map((id) => (
-                  <li className="flex gap-4 border-b py-2 text-sm last:border-b-0" key={id}>
-                    <span className="w-16 shrink-0 font-medium">{id}</span>
+                  <li className="flex gap-4 border-b py-2.5 text-small last:border-b-0" key={id}>
+                    <span className="w-16 shrink-0 font-mono text-text-2">{id}</span>
                     <span className="text-muted-foreground">{snapshot.policy_titles[id] ?? ""}</span>
                   </li>
                 ))}
@@ -230,7 +245,7 @@ function ProposalDoc({
           </section>
 
           {p.status === "pending" ? (
-            <section className="border-t bg-paper/50 px-6 py-6 sm:px-8">
+            <section className="border-t bg-bg-sunken/60 px-6 py-6 sm:px-8">
               <Field invalid={!!error} name="reason">
                 <FieldLabel>Your reason</FieldLabel>
                 <Textarea
@@ -246,7 +261,9 @@ function ProposalDoc({
                 {error && <FieldError match>{error}</FieldError>}
               </Field>
               <div className="mt-4 flex flex-wrap gap-2">
-                <Button onClick={() => start(true)}>Approve change</Button>
+                <Button onClick={() => start(true)} variant="accent">
+                  Approve change
+                </Button>
                 <Button onClick={() => start(false)} variant="outline">
                   Reject
                 </Button>
@@ -254,7 +271,7 @@ function ProposalDoc({
             </section>
           ) : (
             <section className="border-t px-6 py-6 sm:px-8">
-              <h3 className="text-base">Decision</h3>
+              <h3 className="eyebrow">Decision</h3>
               <p className="mt-2 text-sm">
                 {humanize(p.status)} by {p.decision?.by}
                 {p.decision?.on ? ` on ${shortDate(p.decision.on)}` : ""}.
@@ -275,7 +292,7 @@ function ProposalDoc({
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
-              <AlertDialogClose onClick={() => onDecide(p, true, note.trim())} render={<Button />}>
+              <AlertDialogClose onClick={() => onDecide(p, true, note.trim())} render={<Button variant="accent" />}>
                 Approve change
               </AlertDialogClose>
             </AlertDialogFooter>
@@ -299,22 +316,22 @@ function Redline({ prev, next }: { prev: unknown; next: unknown }) {
     const added = after.filter((x) => !before.includes(x));
     const removed = before.filter((x) => !after.includes(x));
     return (
-      <p className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-2 text-lg">
+      <p className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-2 text-lead">
         {kept.map((x) => (
           <span key={`k${x}`}>{x}</span>
         ))}
         {removed.map((x) => (
-          <del className="text-seal decoration-2" key={`r${x}`}>
+          <del className="rounded-sm bg-negative-soft px-1.5 text-negative decoration-2" key={`r${x}`}>
             {x}
           </del>
         ))}
         {added.map((x) => (
-          <ins className="text-intaglio no-underline [text-decoration:underline_2px] [text-underline-offset:5px]" key={`a${x}`}>
+          <ins className="rounded-sm bg-positive-soft px-1.5 text-positive no-underline [text-decoration:underline_2px] [text-underline-offset:5px]" key={`a${x}`}>
             {x}
           </ins>
         ))}
         {!kept.length && !added.length && !removed.length && <span className="text-muted-foreground">No entries</span>}
-        <span className="basis-full text-muted-foreground text-xs">
+        <span className="eyebrow basis-full pt-1">
           {added.length ? `${added.length} added` : ""}
           {added.length && removed.length ? ", " : ""}
           {removed.length ? `${removed.length} removed` : ""}
@@ -341,14 +358,14 @@ function Redline({ prev, next }: { prev: unknown; next: unknown }) {
   return (
     <div className="mt-3 grid gap-4 sm:grid-cols-2">
       <div>
-        <p className="text-muted-foreground text-xs">Now</p>
-        <div className={cn("mt-1", prev != null && "text-seal line-through decoration-2")}>
+        <p className="eyebrow">Now</p>
+        <div className={cn("mt-1", prev != null && "text-negative line-through decoration-2")}>
           {show(prev) ?? <span className="text-muted-foreground no-underline">Nothing yet</span>}
         </div>
       </div>
       <div>
-        <p className="text-muted-foreground text-xs">Proposed</p>
-        <div className="mt-1 text-intaglio">{show(next)}</div>
+        <p className="eyebrow">Proposed</p>
+        <div className="mt-1 text-positive">{show(next)}</div>
       </div>
     </div>
   );

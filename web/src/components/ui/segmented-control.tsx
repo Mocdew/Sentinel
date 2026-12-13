@@ -42,7 +42,7 @@ export function SegmentedControl({
       </>
     ),
     className: cn(
-      "relative z-0 flex w-fit items-center justify-center gap-0.5 rounded-lg bg-muted p-0.5",
+      "relative z-0 flex w-fit items-center justify-center gap-0.5 rounded-lg bg-bg-sunken p-0.5",
       className,
     ),
     "data-size": size,

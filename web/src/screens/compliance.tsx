@@ -1,8 +1,10 @@
-import { DownloadIcon } from "lucide-react";
+import { CircleCheckIcon, DownloadIcon, OctagonAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { toastManager } from "@/components/ui/toast";
@@ -14,14 +16,15 @@ function Rule({ value, label }: { value: number | null; label: string }) {
   const weak = value != null && value < 95;
   return (
     <span className="flex items-center gap-3">
-      <span aria-hidden="true" className="relative h-1.5 flex-1 rounded-full bg-guilloche/50">
+      <span aria-hidden="true" className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-bg-sunken">
         <span
-          className={cn("absolute inset-y-0 start-0 rounded-full", weak ? "bg-seal" : "bg-intaglio")}
+          className={cn("absolute inset-y-0 start-0 rounded-full", weak ? "bg-negative" : "bg-pulse")}
           style={{ width: `${value ?? 0}%` }}
         />
       </span>
-      <span className={cn("w-14 text-end text-sm", weak && "text-seal")}>
+      <span className={cn("tabular flex w-20 items-center justify-end gap-1 font-mono text-small", weak && "text-negative")}>
         <span className="sr-only">{label} </span>
+        {weak && <TriangleAlertIcon aria-label="Below 95%" className="size-3.5" />}
         {pct(value)}
       </span>
     </span>
@@ -48,6 +51,12 @@ export function ComplianceScreen() {
   const trail = snapshot.audit.rows.filter((r) => event === "all" || r.event === event);
   const trend = useMemo(() => snapshot.trend.map((t) => ({ ...t, label: runLabel(t.run_id) })), []);
   const chain = snapshot.audit.rows.slice(0, 4).reverse();
+  const [asTable, setAsTable] = useState(false);
+  const spot = (e: React.PointerEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty("--mx", `${((e.clientX - r.left) / r.width) * 100}%`);
+    e.currentTarget.style.setProperty("--my", `${((e.clientY - r.top) / r.height) * 100}%`);
+  };
 
   if (!run) return null;
   const t = run.totals;
@@ -82,7 +91,7 @@ export function ComplianceScreen() {
             ))}
           </SelectPopup>
         </Select>
-        <span className="text-muted-foreground text-sm">
+        <span className="text-muted-foreground text-small">
           Country profile version {run.profile_version}
           {run.includes_drafts ? ", test run on draft policies" : ""}
           {!run.data_current ? ", older dataset" : ""}
@@ -93,16 +102,33 @@ export function ComplianceScreen() {
         </Button>
       </div>
 
-      <section className="grid grid-cols-[minmax(0,1fr)] gap-8 rounded-[10px] border bg-bond p-6 sm:p-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <section
+        className="spotlight grain grid grid-cols-[minmax(0,1fr)] gap-8 overflow-hidden rounded-xl border bg-surface p-6 shadow-md sm:p-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
+        onPointerMove={spot}
+      >
         <div>
-          <p className="font-display text-6xl leading-none tracking-tight">{pct(rate, 2)}</p>
-          <p className="mt-4 max-w-md text-base leading-relaxed">
-            of {count(t.control_records_checked)} records passed their control checks.{" "}
-            <span className="text-seal">{count(t.breaches)} breaches</span>, {count(t.red_flags)} red flags from
-            detection rules, and {count(t.insufficient_evidence)} records without enough evidence, which count as not
-            passed.
+          <p className="eyebrow">Control pass rate</p>
+          <p className="mt-3 font-display text-display-2">
+            {pct(rate, 2).replace("%", "")}
+            <span className="text-living">%</span>
           </p>
-          <p className="mt-2 text-muted-foreground text-sm">
+          <p className="mt-4 max-w-md text-lead text-text-2">
+            of {count(t.control_records_checked)} records passed their control checks.
+          </p>
+          <ul className="mt-4 flex flex-wrap gap-2 text-small">
+            <li className="inline-flex items-center gap-1.5 rounded-full bg-negative-soft px-3 py-1 text-negative">
+              <OctagonAlertIcon aria-hidden="true" className="size-3.5" />
+              {count(t.breaches)} breaches
+            </li>
+            <li className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-3 py-1 text-warning">
+              <TriangleAlertIcon aria-hidden="true" className="size-3.5" />
+              {count(t.red_flags)} red flags from detection rules
+            </li>
+            <li className="inline-flex items-center gap-1.5 rounded-full bg-bg-sunken px-3 py-1 text-text-2">
+              {count(t.insufficient_evidence)} without enough evidence, counted as not passed
+            </li>
+          </ul>
+          <p className="mt-4 text-muted-foreground text-small">
             {delta == null
               ? "First run on record."
               : delta === 0
@@ -112,8 +138,15 @@ export function ComplianceScreen() {
         </div>
         <div className="flex flex-col justify-between gap-4">
           <div>
-            <h2 className="text-base">Audit trail</h2>
-            <p className="mt-1 text-muted-foreground text-sm">
+            <h2 className="flex items-center gap-2 text-h3">
+              {snapshot.audit.intact ? (
+                <CircleCheckIcon aria-hidden="true" className="size-4.5 text-positive" />
+              ) : (
+                <OctagonAlertIcon aria-hidden="true" className="size-4.5 text-negative" />
+              )}
+              Audit trail {snapshot.audit.intact ? "intact" : "broken"}
+            </h2>
+            <p className="mt-1 text-muted-foreground text-small">
               {snapshot.audit.intact
                 ? `All ${snapshot.audit.entries} entries are intact. Each one carries the fingerprint of the one before, so a change anywhere breaks the chain.`
                 : `The chain is broken: ${snapshot.audit.explanation}`}
@@ -125,15 +158,19 @@ export function ComplianceScreen() {
                 {i > 0 && (
                   <li
                     aria-hidden="true"
-                    className={cn("h-0.5 w-4 shrink-0", i === 1 && "max-sm:hidden", snapshot.audit.intact ? "bg-intaglio" : "bg-seal")}
+                    className={cn("h-px w-4 shrink-0", i === 1 && "max-sm:hidden", snapshot.audit.intact ? "bg-pulse-line" : "bg-negative")}
                   />
                 )}
                 <li
-                  className={cn("flex min-w-0 flex-1 flex-col rounded-md border border-intaglio/40 px-2 py-1.5", i === 0 && "max-sm:hidden")}
+                  className={cn(
+                    "flex min-w-0 flex-1 flex-col rounded-md border bg-surface-2 px-2.5 py-2",
+                    i === chain.length - 1 && "border-pulse-line/60 shadow-[0_0_0_3px_var(--pulse-soft)]",
+                    i === 0 && "max-sm:hidden",
+                  )}
                   title={humanize(r.event)}
                 >
-                  <span className="truncate text-xs">{humanize(r.event).replace(/^Dashboard (.)/, (_, c: string) => c.toUpperCase())}</span>
-                  <span className="text-[11px] text-muted-foreground">{r.hash.slice(0, 8)}</span>
+                  <span className="truncate text-micro">{humanize(r.event).replace(/^Dashboard (.)/, (_, c: string) => c.toUpperCase())}</span>
+                  <span className="font-mono text-[11px] text-muted-foreground">{r.hash.slice(0, 8)}</span>
                 </li>
               </Fragment>
             ))}
@@ -152,7 +189,7 @@ export function ComplianceScreen() {
         </div>
 
         <TabsPanel className="pt-2" value="policy">
-          <div className="overflow-x-auto">
+          <div className="tabular overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
@@ -167,19 +204,19 @@ export function ComplianceScreen() {
                 {policies.map((p) => (
                   <TableRow key={p.policy}>
                     <TableCell className="max-w-96 whitespace-normal py-3">
-                      <span className="font-medium">{p.policy}</span>{" "}
-                      <span className="text-muted-foreground">{snapshot.policy_titles[p.policy]}</span>
-                      <span className="block text-muted-foreground text-xs">FATF {p.fatf.join(", ")}</span>
+                      <span className="font-mono text-small text-text-2">{p.policy}</span>{" "}
+                      <span>{snapshot.policy_titles[p.policy]}</span>
+                      <span className="eyebrow block">FATF {p.fatf.join(", ")}</span>
                     </TableCell>
                     <TableCell>
                       {p.kind === "control" ? (
                         <Rule label={`${p.policy} pass rate`} value={p.score} />
                       ) : (
-                        <span className="text-muted-foreground text-sm">Detection rule, raised {count(p.failed)} flags</span>
+                        <span className="text-muted-foreground text-small">Detection rule, raised {count(p.failed)} flags</span>
                       )}
                     </TableCell>
                     <TableCell className="text-end">{count(p.applicable)}</TableCell>
-                    <TableCell className={cn("text-end", p.kind === "control" && p.failed > 0 && "text-seal")}>
+                    <TableCell className={cn("text-end", p.kind === "control" && p.failed > 0 && "text-negative")}>
                       {p.kind === "control" ? count(p.failed) : "–"}
                     </TableCell>
                     <TableCell className="text-end text-muted-foreground">{count(p.insufficient)}</TableCell>
@@ -194,8 +231,8 @@ export function ComplianceScreen() {
           <ul>
             {fatf.map((r) => (
               <li className="grid gap-2 border-b py-4 sm:grid-cols-[8rem_minmax(0,1fr)_16rem] sm:items-center" key={r.recommendation}>
-                <span className="font-display">{r.recommendation}</span>
-                <span className="text-muted-foreground text-sm">
+                <span className="font-medium">{r.recommendation}</span>
+                <span className="text-muted-foreground text-small">
                   {count(r.passed)} of {count(r.applicable)} records passed, across {r.policies}
                 </span>
                 <Rule label={`${r.recommendation} pass rate`} value={r.score} />
@@ -205,53 +242,114 @@ export function ComplianceScreen() {
         </TabsPanel>
 
         <TabsPanel className="pt-4" value="trend">
-          <p className="mb-3 text-muted-foreground text-sm">Control pass rate for each run. Hollow points used an older dataset.</p>
-          <div className="h-72">
-            <ResponsiveContainer height="100%" width="100%">
-              <LineChart data={trend} margin={{ bottom: 0, left: 0, right: 12, top: 8 }}>
-                <CartesianGrid stroke="var(--guilloche)" strokeDasharray="2 4" vertical={false} />
-                <XAxis dataKey="label" fontSize={11} stroke="var(--muted-foreground)" tickLine={false} />
-                <YAxis
-                  allowDataOverflow
-                  domain={[(min: number) => Math.floor(min * 2) / 2, 100]}
-                  fontSize={11}
-                  stroke="var(--muted-foreground)"
-                  tickFormatter={(v: number) => `${v.toFixed(1)}%`}
-                  tickLine={false}
-                  width={48}
-                />
-                <Tooltip
-                  contentStyle={{ background: "var(--bond)", border: "1px solid var(--border)", borderRadius: 6, fontSize: 12 }}
-                  formatter={(v) => [`${Number(v).toFixed(2)}%`, "Pass rate"]}
-                />
-                <Line
-                  dataKey="control_pass_rate"
-                  dot={(props) => {
-                    const { cx, cy, payload, index } = props as {
-                      cx: number;
-                      cy: number;
-                      index: number;
-                      payload: { data_current: boolean };
-                    };
-                    return (
-                      <circle
-                        cx={cx}
-                        cy={cy}
-                        fill={payload.data_current ? "var(--intaglio)" : "var(--paper)"}
-                        key={index}
-                        r={3.5}
-                        stroke="var(--intaglio)"
-                        strokeWidth={1.5}
-                      />
-                    );
-                  }}
-                  stroke="var(--intaglio)"
-                  strokeWidth={1.5}
-                  type="linear"
-                />
-              </LineChart>
-            </ResponsiveContainer>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-muted-foreground text-small">
+              Control pass rate for each run. Hollow points used an older dataset.
+            </p>
+            <div className="flex items-center gap-2">
+              <Label className="font-normal text-muted-foreground text-small" htmlFor="trend-table">
+                Show as table
+              </Label>
+              <Switch checked={asTable} id="trend-table" onCheckedChange={setAsTable} />
+            </div>
           </div>
+          {asTable ? (
+            <div className="tabular overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead>Run</TableHead>
+                    <TableHead>Dataset</TableHead>
+                    <TableHead className="text-end">Pass rate</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {trend.map((r) => (
+                    <TableRow key={r.run_id}>
+                      <TableCell>{r.label}</TableCell>
+                      <TableCell className="text-muted-foreground">{r.data_current ? "Current" : "Older"}</TableCell>
+                      <TableCell className="text-end font-mono">{Number(r.control_pass_rate).toFixed(2)}%</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          ) : (
+            <div className="h-72">
+              <ResponsiveContainer height="100%" width="100%">
+                <AreaChart data={trend} margin={{ bottom: 0, left: 0, right: 12, top: 8 }}>
+                  <defs>
+                    <linearGradient id="trend-wash" x1="0" x2="0" y1="0" y2="1">
+                      <stop offset="0%" stopColor="var(--series-1)" stopOpacity={0.16} />
+                      <stop offset="100%" stopColor="var(--series-1)" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid stroke="var(--grid-line)" vertical={false} />
+                  <XAxis
+                    axisLine={{ stroke: "var(--border)" }}
+                    dataKey="label"
+                    fontFamily="var(--font-mono)"
+                    fontSize={11}
+                    interval="preserveStartEnd"
+                    minTickGap={28}
+                    stroke="var(--muted)"
+                    tickLine={false}
+                  />
+                  <YAxis
+                    allowDataOverflow
+                    axisLine={false}
+                    domain={[(min: number) => Math.floor(min * 2) / 2, 100]}
+                    fontFamily="var(--font-mono)"
+                    fontSize={11}
+                    stroke="var(--muted)"
+                    tickFormatter={(v: number) => `${v.toFixed(1)}%`}
+                    tickLine={false}
+                    width={52}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      background: "var(--elevated)",
+                      border: "1px solid var(--border)",
+                      borderRadius: 10,
+                      boxShadow: "var(--shadow-lg)",
+                      color: "var(--text)",
+                      fontSize: 12,
+                    }}
+                    cursor={{ stroke: "var(--border-strong)", strokeWidth: 1 }}
+                    formatter={(v) => [`${Number(v).toFixed(2)}%`, "Pass rate"]}
+                    labelStyle={{ color: "var(--muted)", fontFamily: "var(--font-mono)" }}
+                  />
+                  <Area
+                    activeDot={{ fill: "var(--series-1)", r: 4.5, stroke: "var(--surface)", strokeWidth: 2 }}
+                    dataKey="control_pass_rate"
+                    dot={(props) => {
+                      const { cx, cy, payload, index } = props as {
+                        cx: number;
+                        cy: number;
+                        index: number;
+                        payload: { data_current: boolean };
+                      };
+                      return (
+                        <circle
+                          cx={cx}
+                          cy={cy}
+                          fill={payload.data_current ? "var(--series-1)" : "var(--surface)"}
+                          key={index}
+                          r={3.5}
+                          stroke="var(--series-1)"
+                          strokeWidth={2}
+                        />
+                      );
+                    }}
+                    fill="url(#trend-wash)"
+                    stroke="var(--series-1)"
+                    strokeWidth={2}
+                    type="linear"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          )}
         </TabsPanel>
 
         <TabsPanel className="flex flex-col gap-3 pt-4" value="audit">
@@ -268,9 +366,9 @@ export function ComplianceScreen() {
                 ))}
               </SelectPopup>
             </Select>
-            <span className="text-muted-foreground text-sm">Newest first, latest {snapshot.audit.rows.length}</span>
+            <span className="text-muted-foreground text-small">Newest first, latest {snapshot.audit.rows.length}</span>
           </div>
-          <div className="overflow-x-auto">
+          <div className="tabular overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
@@ -290,7 +388,7 @@ export function ComplianceScreen() {
                     <TableCell className="max-w-96 truncate text-muted-foreground text-xs">
                       {typeof r.details === "string" ? r.details : JSON.stringify(r.details)}
                     </TableCell>
-                    <TableCell className="text-muted-foreground text-xs">{r.hash.slice(0, 10)}</TableCell>
+                    <TableCell className="font-mono text-muted-foreground text-micro">{r.hash.slice(0, 10)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

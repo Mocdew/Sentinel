@@ -1,73 +1,50 @@
 # Sentinel design plan
 
-Made with Anthropic's frontend-design skill (`.claude/skills/frontend-design`). Read before changing the look.
+Sentinel uses the **Pulse design system** (`src/design-system/`). Read this file and the Pulse files before changing
+the look. This replaces the earlier "security printing" direction (Archivo, intaglio green, rubber stamps).
 
-## Subject
+## Where things live
 
-AML compliance inside a bank. The people are analysts working an alert queue, officers deciding on regulatory
-changes, auditors checking evidence, and data scientists governing models. Its real-world materials are
-security-printed paper (cheques, banknotes, certificates), bank statements, case dossiers, redlined
-regulations, rubber stamps and a hash chain. The look comes from those, not from a SaaS dashboard kit.
+| File | What it is |
+| --- | --- |
+| `src/design-system/tokens.css` | Pulse as shipped: colour tokens for both themes, type scale, radii, easing, base layer, utilities (`.eyebrow`, `.tabular`, `.glass`, `.grain`, `.spotlight`, `.text-living`, `.hairline-grid`, `.mask-*`) |
+| `src/design-system/tailwind.css` | Pulse's Tailwind v4 bridge (`bg-surface`, `text-muted`, `text-h2`, the `dark:` variant on `data-theme`) |
+| `src/design-system/theme.ts` | Typed port of Pulse `theme.js`: `readThemePref`, `setThemePref` (circular View-Transition reveal from the click), `onThemeChange` |
+| `index.html` | Pulse anti-flash snippet, sets `data-theme` before first paint |
+| `src/index.css` | Wires Pulse in: Geist / Geist Mono / Instrument Serif, and the shadcn names the coss components use, pointed at Pulse tokens |
 
-## Tokens
+Do not edit the Pulse files to change Sentinel. Override in `src/index.css`.
 
-Colour, light (dark in brackets):
+## How coss maps onto Pulse
 
-| Name | Hex | Role |
-| --- | --- | --- |
-| Security paper | `#EEF2EE` (`#0E1A1B`) | page; a cool green-grey, the tint of cheque stock, not cream |
-| Ink | `#16252B` (`#DCE6E1`) | text and rules; blue-black printing ink, not neutral #111 |
-| Intaglio | `#1E5B53` (`#6FB3A7`) | primary actions, selection, approved states; banknote engraving green |
-| Guilloche | `#B6C6BF` (`#2C4040`) | structure: ledger rules, tracks, the seal's fine lines |
-| Seal | `#A8232E` (`#E26872`) | breach, escalation, high likelihood, removal; used sparingly |
-| Bond | `#F8FAF7` (`#132224`) | raised surfaces: the case file, inputs |
+The coss components keep their shadcn token names; `src/index.css` points them at Pulse:
 
-Type: Archivo variable, one family, set two ways.
-- Headings: Archivo at width 125 (expanded), weight 600, slightly tight tracking, like the engraved lettering on a
-  certificate. Sizes 28 / 20 / 15.
-- Body and data: Archivo at width 100, weight 400/500, tabular figures for every number and ID. 14px base,
-  1.5 line height. No monospace: IDs and hashes are set in the same face with tabular figures.
-- No all-caps labels and no eyebrows. Section names are sentence-case expanded headings.
+- `background` → `--bg`, `card` → `--surface`, `popover` → `--elevated`, `input` → `--input-border`, `ring` → `--focus`
+- `primary` → `--text` on `--bg` (Pulse's "primary" button inverts per theme)
+- `destructive` / `success` / `warning` / `info` → Pulse status colours
+- `muted-foreground` → Pulse `--muted`. Pulse owns `--muted` as a **text** colour, so the coss `bg-muted` fills were
+  changed to `bg-bg-sunken`.
+- Buttons follow the Pulse recipe: pill, 200ms ease-out, press scale 0.98. Variants: `default` (primary), `accent`
+  (Pulse fill + glow, one per screen for the main action), `outline` (Pulse secondary), `ghost`, `destructive`.
+- Badges and status marks are pills on the `-soft` fill with an icon.
 
-## Layout
+## Rules for Sentinel screens
 
-```
-┌───────────┬──────────────────────┬────────────────────────────────────────────┐
-│ Sentinel  │ Queue (ledger)       │ Case file                                  │
-│           │ 3  B. Chowdhury   ▮▮ │  ⟡ seal   Freya Weber          [stamp]     │
-│ Queue  22 │ 4  F. Weber       ▮▮ │  (likelihood as guilloche rosette)         │
-│ …         │ 5  K. Costa       ▮  │  Why it is here  1. … 2. … 3. …            │
-│           │ ruled rows, no cards │  Statement   Date | Description | In | Out │
-│ you       │                      │  Decision bar: note + Escalate / TP / FP   │
-└───────────┴──────────────────────┴────────────────────────────────────────────┘
-```
-
-- Left aligned throughout. A narrow text navigation rail, a ruled ledger list, and one raised "bond" sheet for
-  the open record. Lists are ruled rows, never stacks of cards.
-- Rank and reason order are real sequences, so they get numbers. Nothing else does.
-- Transactions read as a bank statement with separate In and Out columns.
-- Proposals read as a redline: removed text struck through in Seal, added text underlined in Intaglio; the
-  source quote is set as an exhibit.
-- The audit chain is drawn as the last entries linked by their hashes, not just a badge.
-
-## Principles
-
-1. One memorable element: the guilloche seal. A rosette drawn from the case's likelihood (denser and redder as
-   it rises) sits on the case file, and is the brand mark on sign-in. Nothing else is decorated.
-2. One orchestrated motion, answering an action: deciding an item presses a stamp onto the case file
-   ("True positive", "Escalated"). No entrance animations, no hover lifts. Respects reduced motion.
-3. Status speaks in Seal and Intaglio only; everything else is Ink on Paper.
-4. Radii follow hierarchy: sheets 10px, controls 6px, ledger rows none.
-5. Plain words: "Mark false positive", not "Submit"; errors say what to do.
-
-## Review against the brief
-
-A first pass came out as "deep green sidebar, cards with soft shadows, mono IDs, Inter": the generic fintech
-dashboard. Changed:
-- Cards to ruled ledger rows and a single raised sheet, because analysts scan rows and the open case is one
-  document.
-- Monospace IDs to tabular Archivo, because mono for small data labels is a template tell.
-- Inter to Archivo set expanded for headings, so the type carries the security-print character.
-- Generic stat tiles on the auditor screen to a register with the hash chain shown, because the auditor's
-  question is "can I trust this", not "what's the KPI".
-- Middle-dot meta strings ("Network pattern · 23 Nov") to separate, labelled fields.
+1. **Dark first.** Default theme is dark; light is its own art-directed theme. The sign-in brand panel is always a
+   dark island (`data-theme="dark"`).
+2. **One accent.** Pulse chartreuse marks the selected row, active nav, reason numbers, progress fills and the one
+   main action per screen (Sign in, Approve change, Build new candidate). Never for long text; accent text uses
+   `--pulse-text`.
+3. **Status is never colour alone.** Decisions use `StatusMark` (icon + label). Weak pass rates add a warning icon.
+   Risk at 80+ is shown as a number in `--negative`, next to the mark.
+4. **Type.** Geist for interface, `font-display` for headlines and hero numbers with one serif italic word where it
+   helps (`<em>`). Geist Mono for IDs, hashes, ranks, scores and `.eyebrow` section labels. `.tabular` on every column
+   of numbers.
+5. **Surfaces.** Lists sit on `bg-bg-sunken`; the open record is one `--surface` card with `--shadow-md` and
+   `--radius-lg`. A soft glow sits behind each record's header.
+6. **The mark.** The rosette (`Seal`) is kept as Sentinel's mark, drawn in `--pulse-line` (or `--negative` at 80+).
+   It breathes only on sign-in.
+7. **Motion.** `rise` when a decision lands, the theme reveal, and the `breathe` dot on the prototype chip. All
+   flattened by `prefers-reduced-motion`.
+8. **Charts.** `--series-1..3`, 2px lines, about 10% area wash, crosshair, one tooltip, and a "Show as table" view.
+9. **Plain words.** "Mark false positive", not "Submit"; errors say what to do.

@@ -1,4 +1,4 @@
-import { CheckIcon, XIcon } from "lucide-react";
+import { CheckIcon, CircleDashedIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Seal } from "@/components/seal";
@@ -66,10 +66,19 @@ export function ModelsScreen() {
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-8 p-4 lg:p-8">
       <div className="max-w-2xl">
-        <p className="font-display text-2xl">
-          {inUse ? `${inUse} of ${models.length} models in use` : `None of the ${models.length} models is in use yet`}
+        <p className="eyebrow">Model governance</p>
+        <p className="mt-3 font-display text-display-3">
+          {inUse ? (
+            <>
+              {inUse} of {models.length} models <em>in use</em>
+            </>
+          ) : (
+            <>
+              None of the {models.length} models is <em>in use</em> yet
+            </>
+          )}
         </p>
-        <p className="mt-2 text-muted-foreground">
+        <p className="mt-3 text-muted-foreground">
           A model scores real cases only when its card is approved, its validation passed and its file matches the
           fingerprint on the card. Retraining makes a new candidate; the approved version keeps running.
         </p>
@@ -77,61 +86,71 @@ export function ModelsScreen() {
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex flex-col gap-6">
-          <ul aria-label="Models" className="border-t">
+          <ul aria-label="Models" className="overflow-hidden rounded-lg border bg-surface">
             {models.map((x) => (
               <li key={x.name}>
                 <button
                   aria-pressed={x.name === selected}
                   className={cn(
-                    "grid w-full grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-0.5 border-b px-4 py-3.5 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent",
-                    x.name === selected && "bg-bond shadow-[inset_3px_0_0_var(--intaglio)] hover:bg-bond",
+                    "grid w-full grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-0.5 border-b px-4 py-3.5 text-left outline-none transition-colors duration-200 hover:bg-text/4 focus-visible:bg-text/4 in-[li:last-child]:border-b-0",
+                    x.name === selected && "bg-surface-2 shadow-[inset_2px_0_0_var(--pulse)] hover:bg-surface-2",
                   )}
                   onClick={() => setSelected(x.name)}
                   type="button"
                 >
-                  <span className="font-display">{humanize(x.kind)}</span>
-                  <span className={cn("text-sm", x.approved ? "text-intaglio" : "text-warning-foreground")}>
+                  <span className="font-medium">{humanize(x.kind)}</span>
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-micro",
+                      x.approved ? "bg-positive-soft text-positive" : "bg-warning-soft text-warning",
+                    )}
+                  >
+                    {x.approved ? (
+                      <CheckIcon aria-hidden="true" className="size-3" />
+                    ) : (
+                      <CircleDashedIcon aria-hidden="true" className="size-3" />
+                    )}
                     {x.approved ? "In use" : "Awaiting approval"}
                   </span>
-                  <span className="text-muted-foreground text-sm">{PURPOSE[x.kind] ?? x.name}</span>
-                  <span className="text-muted-foreground text-sm">Validation {x.validation}</span>
+                  <span className="text-muted-foreground text-small">{PURPOSE[x.kind] ?? x.name}</span>
+                  <span className="text-muted-foreground text-micro">Validation {x.validation}</span>
                 </button>
               </li>
             ))}
           </ul>
 
           {m && (
-            <article className="rounded-[10px] border bg-bond p-6 sm:p-8">
+            <article className="rounded-lg border bg-surface p-6 shadow-md sm:p-8">
               <div className="flex items-start gap-5">
                 <Seal className="hidden sm:block" seed={m.sha256} size={72} value={m.approved ? 0.4 : 0.15} />
                 <div className="min-w-0">
-                  <h2 className="text-xl">{m.name}</h2>
-                  <p className="mt-1 text-muted-foreground text-sm">
-                    File fingerprint {m.sha256.slice(0, 16)}. {m.approved ? "Card approved." : `Not in use: ${m.problems.join("; ")}.`}
+                  <h2 className="font-mono text-h3">{m.name}</h2>
+                  <p className="mt-1 text-muted-foreground text-small">
+                    File fingerprint <span className="font-mono text-text-2">{m.sha256.slice(0, 16)}</span>. {m.approved ? "Card approved." : `Not in use: ${m.problems.join("; ")}.`}
                   </p>
                 </div>
               </div>
-              <h3 className="mt-6 text-base">Validation</h3>
+              <h3 className="eyebrow mt-6">Validation</h3>
               <ul className="mt-2">
                 {m.checks.map((c) => (
-                  <li className="grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-baseline gap-3 border-b py-2.5 text-sm" key={c.name}>
+                  <li className="grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-baseline gap-3 border-b py-2.5 text-small" key={c.name}>
                     {c.passed ? (
-                      <CheckIcon aria-label="Passed" className="size-4 self-center text-intaglio" />
+                      <CheckIcon aria-label="Passed" className="size-4 self-center text-positive" />
                     ) : (
-                      <XIcon aria-label="Failed" className="size-4 self-center text-seal" />
+                      <XIcon aria-label="Failed" className="size-4 self-center text-negative" />
                     )}
                     <span>
                       {humanize(c.name)} <span className="text-muted-foreground">must be {rule(c.name, c.rule)}</span>
                     </span>
-                    <span className={cn("font-medium", !c.passed && "text-seal")}>{fmt(c.name, c.value)}</span>
+                    <span className={cn("tabular font-mono", !c.passed && "text-negative")}>{fmt(c.name, c.value)}</span>
                   </li>
                 ))}
               </ul>
-              <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-2 text-sm">
+              <dl className="mt-5 flex flex-wrap gap-x-8 gap-y-3">
                 {Object.entries(m.measures).map(([k, v]) => (
                   <div key={k}>
-                    <dt className="text-muted-foreground text-xs">{humanize(k)}</dt>
-                    <dd>{fmt(k, v)}</dd>
+                    <dt className="eyebrow">{humanize(k)}</dt>
+                    <dd className="mt-0.5 text-metric tracking-[-0.02em]">{fmt(k, v)}</dd>
                   </div>
                 ))}
               </dl>
@@ -141,26 +160,45 @@ export function ModelsScreen() {
 
         <div className="flex flex-col gap-8">
           <section>
-            <h2 className="text-base">Analyst feedback</h2>
+            <h2 className="eyebrow">Analyst feedback</h2>
             {fb.total ? (
               <>
-                <p className="mt-1 text-muted-foreground text-sm">
+                <p className="mt-2 text-muted-foreground text-small">
                   {fb.total} decisions so far, latest {fb.latest ? shortDate(fb.latest) : "–"}.
                 </p>
                 <div className="mt-3 h-40">
                   <ResponsiveContainer height="100%" width="100%">
                     <BarChart data={byDay}>
-                      <CartesianGrid stroke="var(--guilloche)" strokeDasharray="2 4" vertical={false} />
-                      <XAxis dataKey="day" fontSize={11} stroke="var(--muted-foreground)" tickFormatter={shortDate} />
-                      <YAxis allowDecimals={false} fontSize={11} stroke="var(--muted-foreground)" width={28} />
-                      <Tooltip />
-                      <Bar dataKey="n" fill="var(--intaglio)" name="Decisions" />
+                      <CartesianGrid stroke="var(--grid-line)" vertical={false} />
+                      <XAxis
+                        axisLine={{ stroke: "var(--border)" }}
+                        dataKey="day"
+                        fontFamily="var(--font-mono)"
+                        fontSize={11}
+                        stroke="var(--muted)"
+                        tickFormatter={shortDate}
+                        tickLine={false}
+                      />
+                      <YAxis allowDecimals={false} axisLine={false} fontFamily="var(--font-mono)" fontSize={11} stroke="var(--muted)" tickLine={false} width={28} />
+                      <Tooltip
+                        contentStyle={{
+                          background: "var(--elevated)",
+                          border: "1px solid var(--border)",
+                          borderRadius: 10,
+                          boxShadow: "var(--shadow-lg)",
+                          color: "var(--text)",
+                          fontSize: 12,
+                        }}
+                        cursor={{ fill: "var(--pulse-soft)" }}
+                        labelFormatter={(d) => shortDate(String(d))}
+                      />
+                      <Bar dataKey="n" fill="var(--series-1)" name="Decisions" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
               </>
             ) : (
-              <p className="mt-2 max-w-sm text-muted-foreground text-sm">
+              <p className="mt-2 max-w-sm text-muted-foreground text-small">
                 No decisions recorded yet. When analysts mark queue items true or false positive, they show up here
                 and feed the next retrain.
               </p>
@@ -168,8 +206,8 @@ export function ModelsScreen() {
           </section>
 
           <section className="border-t pt-6">
-            <h2 className="text-base">Maintenance</h2>
-            <p className="mt-1 text-muted-foreground text-sm">Both are written to the audit trail.</p>
+            <h2 className="eyebrow">Maintenance</h2>
+            <p className="mt-2 text-muted-foreground text-small">Both are written to the audit trail.</p>
             <div className="mt-4 flex flex-col gap-3">
               <Button className="self-start" onClick={driftCheck} variant="outline">
                 Check for drift
@@ -187,7 +225,9 @@ export function ModelsScreen() {
                     ))}
                   </SelectPopup>
                 </Select>
-                <Button onClick={retrain}>Build new candidate</Button>
+                <Button onClick={retrain} variant="accent">
+                  Build new candidate
+                </Button>
               </div>
             </div>
           </section>
