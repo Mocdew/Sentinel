@@ -14,7 +14,7 @@
   feedback       record an analyst's decision on an alert (feeds retraining)
   watch          the regulatory watcher: check sources, review proposals (phase 4)
   dashboard      load runs into the dashboard database, manage sign-ins, run Gate 5 (phase 5)
-  api            serve the web screens and their API, run Gate 6 (phase 6)
+  api            serve the web screens and their API, run Gate 6, bundle for Vercel
 """
 from __future__ import annotations
 
@@ -474,14 +474,17 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_dashboard)
 
     p = sub.add_parser("api", help="the web API behind the new screens in web/ (phase 6)")
-    p.add_argument("action", choices=["serve", "gate"])
+    p.add_argument("action", choices=["serve", "gate", "bundle"])
     p.add_argument("--config", type=Path, default=ROOT / "config" / "dashboard.yaml")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8000)
     p.add_argument("--demo", type=Path, nargs="?", const=ROOT / "dashboard" / "demo", metavar="DIR",
                    help="run on a separate copy with invented watcher proposals (default DIR: dashboard/demo)")
     p.add_argument("--no-web", action="store_true", help="serve the API only, not the built screens in web/dist")
-    p.add_argument("--skip-build", action="store_true", help="gate: check the existing web/dist instead of building")
+    p.add_argument("--skip-build", action="store_true",
+                   help="gate, bundle: use the existing web/dist instead of building")
+    p.add_argument("--out", type=Path, default=ROOT / "build" / "vercel",
+                   help="bundle: the folder to deploy to Vercel (default build/vercel)")
     p.set_defaults(func=cmd_api)
 
     p = sub.add_parser("audit-verify", help="confirm the audit log has not been altered")

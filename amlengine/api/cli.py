@@ -26,6 +26,15 @@ def run(args) -> int:
                 return 1
             print(f"DEMO MODE on the copy in {args.demo}: proposals are invented Gate 4 fixtures, "
                   "and nothing touches the real database, audit log, data, profile or policies.")
+        if s.extra.get("demo_accounts"):
+            from ..dashboard.access import seed_demo_accounts
+            try:
+                added = seed_demo_accounts(s)
+            except ValueError as e:
+                print(f"Not started: demo account: {e}")
+                return 1
+            print("Demo sign-ins: " + ", ".join(a["name"] for a in s.extra["demo_accounts"])
+                  + (f" (set up: {', '.join(added)})" if added else "") + ". They are listed on the sign-in page.")
         web = None if args.no_web else WEB_DIST
         app = create_app(s, web)
         if web is not None and (web / "index.html").exists():
@@ -35,6 +44,16 @@ def run(args) -> int:
                   + ("" if args.no_web else f"No built screens in {WEB_DIST}: run `npm run build` in web/, ")
                   + "or in development run `npm run dev` there.")
         uvicorn.run(app, host=args.host, port=args.port, log_level="info", timeout_keep_alive=5)
+        return 0
+    if args.action == "bundle":
+        from .hosted import make_bundle
+        try:
+            out = make_bundle(args.out, build_web=not args.skip_build)
+        except ValueError as e:
+            print(f"Not made: {e}")
+            return 1
+        print(f"Ready to deploy: {out}\n  cd {out} && npx vercel deploy --prod\n"
+              "On Vercel it runs as a demo on a temporary copy: what people do there is lost when the app restarts.")
         return 0
     if args.action == "gate":
         import getpass

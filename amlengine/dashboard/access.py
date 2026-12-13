@@ -82,6 +82,19 @@ def remove_user(s: Settings, name: str, actor: str) -> bool:
     return True
 
 
+def seed_demo_accounts(s: Settings) -> list[str]:
+    """Create or reset the `demo_accounts` from config/dashboard.yaml in the users file.
+    Returns the names that were added or changed; ones already matching are left alone."""
+    users, done = load_users(s.users_file), []
+    for a in s.extra.get("demo_accounts", []):
+        u = users.get(a["name"])
+        if u and u.get("role") == a["role"] and check_password(a["password"], u["password"]):
+            continue
+        add_user(s, a["name"], a["role"], a["password"], "demo-accounts")
+        done.append(a["name"])
+    return done
+
+
 LOCKOUT_FAILURES, LOCKOUT_MINUTES = 5, 15
 
 

@@ -10,3 +10,4 @@ audit/
 /watch/
 /dashboard/
 .DS_Store
+/build/

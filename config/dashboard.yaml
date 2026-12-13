@@ -13,6 +13,15 @@ evidence_connector: file_export       # where customer records come from; a bank
 export_dir: dashboard/exports         # evidence packs for auditors
 session_minutes: 30                   # signed out after this long without activity
 
+# Demo sign-ins, one per role. `amlengine api serve` creates them in the users file at start
+# and the sign-in page lists them so anyone can try each screen. Demo only: delete this
+# block (and the users with `amlengine dashboard users remove NAME`) before real use.
+demo_accounts:
+  - {name: analyst, role: analyst, password: analyst-demo-2026}
+  - {name: officer, role: officer, password: officer-demo-2026}
+  - {name: auditor, role: auditor, password: auditor-demo-2026}
+  - {name: datascientist, role: data_scientist, password: datasci-demo-2026}
+
 # What each role may see and do. Every action is checked here, in the service layer,
 # not only by hiding buttons.
 roles:

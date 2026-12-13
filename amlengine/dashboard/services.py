@@ -65,7 +65,11 @@ def public_facts(s: Settings) -> dict:
     from .access import load_users
     profile = read_yaml(s.profile_path) if s.profile_path.exists() else {}
     return {"policies": len(policy_titles(s)), "profile_version": profile.get("version"),
-            "users_set_up": bool(load_users(s.users_file)), "demo": bool(s.extra.get("demo"))}
+            "users_set_up": bool(load_users(s.users_file)), "demo": bool(s.extra.get("demo")),
+            # demo sign-ins from config/dashboard.yaml, shown on purpose so anyone can try each role
+            "demo_accounts": [{"name": a["name"], "role": a["role"], "title": s.roles[a["role"]]["title"],
+                               "password": a["password"]}
+                              for a in s.extra.get("demo_accounts", []) if a.get("role") in s.roles]}
 
 
 def meta(s: Settings, user: User) -> dict:

@@ -41,7 +41,8 @@ class Settings:
             url = "sqlite:///" + str(p(url[len("sqlite:///"):]))
         s = cls(url, p(d["users_file"]), p(d["reports_dir"]), p(d["data_dir"]), p(d["export_dir"]),
                 d.get("evidence_connector", "file_export"), d["roles"], root=root,
-                extra={"session_minutes": d.get("session_minutes", 30)})
+                extra={"session_minutes": d.get("session_minutes", 30),
+                       "demo_accounts": d.get("demo_accounts") or []})
         for k, v in overrides.items():
             setattr(s, k, v)
         return s
