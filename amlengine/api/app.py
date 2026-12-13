@@ -1,5 +1,8 @@
 """Routes. Start with `amlengine api serve`; in development Vite proxies /api here.
 
+When `web_dir` holds a built frontend (`npm run build` in web/ makes web/dist), the same server serves the
+screens at `/`, so one process and one origin carry both.
+
 Errors are `{"error": "<message>"}`: no session → 401, a role without the permission → 403,
 something the service refused → 400 (404 when the thing does not exist).
 """
@@ -84,7 +87,19 @@ class ItemAction(BaseModel):
     note: str = ""
 
 
-def create_app(s: Settings) -> FastAPI:
+# Sent with every response: no framing, no type sniffing, no referrer to other sites, and a page that loads only
+# from this server. Charts set inline styles, hence 'unsafe-inline' for styles only.
+PAGE_HEADERS = {
+    "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+                               "font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+                               "form-action 'self'",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "same-origin",
+}
+
+
+def create_app(s: Settings, web_dir: Path | None = None) -> FastAPI:
     app = FastAPI(title="Sentinel API", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.ctx = Context(s)
 
@@ -98,8 +113,12 @@ def create_app(s: Settings) -> FastAPI:
                                     status_code=403)
             response = await call_next(request)
             response.headers["Cache-Control"] = "no-store"
-            return response
-        return await call_next(request)
+        else:
+            response = await call_next(request)
+            if not request.url.path.startswith("/assets/"):
+                response.headers["Cache-Control"] = "no-cache"     # index.html: always check for a new build
+        response.headers.update(PAGE_HEADERS)
+        return response
 
     @app.exception_handler(ApiError)
     async def _api_error(_, e: ApiError):
@@ -239,5 +258,10 @@ def create_app(s: Settings) -> FastAPI:
         # An ordinary request for v1 (spec, open decision 3): it can take a minute or more on the full dataset.
         r = sv.retrain(c.engine, c.s, u, kind)
         return {**r, "card": Path(r["card"]).name}
+
+    # ------------------------------------------------------------ the built screens
+    if web_dir is not None and (Path(web_dir) / "index.html").exists():
+        from fastapi.staticfiles import StaticFiles
+        app.mount("/", StaticFiles(directory=Path(web_dir), html=True), name="web")
 
     return app

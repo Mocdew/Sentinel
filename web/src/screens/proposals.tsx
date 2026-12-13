@@ -23,7 +23,7 @@ import { toastManager } from "@/components/ui/toast";
 import { dateTime, humanize, shortDate } from "@/lib/format";
 import { api } from "@/lib/api";
 import { useMeta } from "@/lib/meta";
-import type { Proposal } from "@/lib/snapshot";
+import type { Proposal } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const CHANGE_LABEL: Record<string, string> = {

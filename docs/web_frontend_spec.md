@@ -1,6 +1,6 @@
 # Phase 6 spec: the web frontend on real data
 
-Status: **agreed, in progress** (2026-12-13). Steps 6.1 (`phase-6/api`), 6.2 (`phase-6/queue`), 6.3 (`phase-6/proposals`), 6.4 (`phase-6/auditor`) and 6.5 (`phase-6/models`) built; 6.6 not started.
+Status: **built** (2026-12-13). Steps 6.1 to 6.6 on stacked branches `phase-6/api` to `phase-6/gate`; Gate 6 passed 12 of 12 (`amlengine api gate`), and the browser smoke test passed for all four roles (see Gate 6 below).
 
 ## Goal
 
@@ -135,6 +135,19 @@ Stacked branches from `ui/redesign`, as in earlier phases, each with its tests:
    main action, and sees it saved after a reload.
 
 Gate 5 keeps passing unchanged.
+
+**How it runs.** `amlengine api gate` covers checks 1 to 6, the build and serving half of check 7, and Gate 5, on a
+generated world in a temporary folder (12 checks). Two choices there: the permission table is fixed in the gate
+(`amlengine/api/gate.py`), so a role given more than its job fails as it does in Gate 5, and every route the app
+serves must be in that table; masking is checked with a test reviewer role that reads the queue without personal
+data, since no shipped role does. The browser half of check 7 is done by hand.
+
+**Result, 2026-12-13.** 12 of 12. Building it found one real leak, now fixed in the service layer (so Streamlit is
+fixed too): notes in an item's history were shown unmasked to roles without personal data. Browser smoke test on
+the built screens served by `api serve` itself (one origin, demo copy, test accounts): the analyst marked a case
+false positive with a note, the officer rejected a proposal with a reason (refused without one), the auditor
+exported an evidence pack, the data scientist built `anomaly-v2` (16 s); each was still there after a reload, and
+the real database, audit log, profile, models and cards were unchanged.
 
 ## Out of scope for Phase 6
 

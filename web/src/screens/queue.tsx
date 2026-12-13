@@ -19,7 +19,7 @@ import { toastManager } from "@/components/ui/toast";
 import { dateTime, humanize, money, runLabel, shortDate, sourceLabel } from "@/lib/format";
 import { api } from "@/lib/api";
 import { useMeta } from "@/lib/meta";
-import type { Detail, QueueItem, Run } from "@/lib/snapshot";
+import type { Detail, QueueItem, Run } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 type Action = "true_positive" | "false_positive" | "escalate" | "note";

@@ -63,9 +63,6 @@ export function screensFor(can: string[]) {
   return SCREENS.filter((s) => can.includes(s.permission));
 }
 
-/** Screens already on live data (Phase 6). The others still show the snapshot and say so in the header. */
-const LIVE: ScreenId[] = ["queue", "proposals", "compliance", "models"];
-
 export type Counts = Partial<Record<ScreenId, number>>;
 
 /** Badges before a screen has loaded: none. Each count arrives when its screen loads its data. */
@@ -232,12 +229,6 @@ export function AppShell({
               >
                 <FlaskConicalIcon aria-hidden="true" className="size-3.5" />
                 Demo copy
-              </span>
-            )}
-            {!LIVE.includes(screen) && (
-              <span className="eyebrow hidden items-center gap-2 rounded-full border px-3 py-1 md:inline-flex">
-                <span aria-hidden="true" className="size-1.5 animate-breathe rounded-full bg-pulse" />
-                Sample data, 29 Nov snapshot
               </span>
             )}
           </div>

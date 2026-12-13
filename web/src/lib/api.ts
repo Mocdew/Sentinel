@@ -1,7 +1,7 @@
 // The typed client for the Sentinel API (amlengine/api). Same origin: Vite proxies /api in development,
 // and `amlengine api serve` serves both in a deployment. The session lives in an HttpOnly cookie, so this
 // file never sees or stores a token.
-import type { Role } from "@/lib/snapshot";
+import type { Role } from "@/lib/types";
 
 export class ApiError extends Error {
   readonly status: number;

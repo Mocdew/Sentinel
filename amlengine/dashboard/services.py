@@ -159,8 +159,11 @@ def item_detail(engine, s: Settings, user: User, connector, run_id: str, item_id
             detail.update(customer=connector.customer(cid), accounts=connector.accounts(cid),
                           transactions=connector.transactions(cid, limit=50), alerts=scenario_alerts(connector, item))
     detail["customer_visible"] = require_customer
-    from .access import mask_record, sees_personal_data
+    from .access import Redactor, mask_record, sees_personal_data
     if not sees_personal_data(s, user):
+        # Analysts' notes are free text and may name the customer: mask names there as in the audit trail.
+        red = Redactor(connector)
+        detail["history"] = [{**h, "note": red(h["note"]) if h.get("note") else h.get("note")} for h in history]
         detail["customer"] = mask_record(detail["customer"]) if detail["customer"] else None
         detail["accounts"] = [mask_record(a) for a in detail["accounts"]]
         detail["transactions"] = [mask_record(t) for t in detail["transactions"]]

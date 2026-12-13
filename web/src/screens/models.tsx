@@ -11,7 +11,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { toastManager } from "@/components/ui/toast";
 import { humanize, shortDate } from "@/lib/format";
 import { api } from "@/lib/api";
-import type { Feedback, Model, ModelReport } from "@/lib/snapshot";
+import type { Feedback, Model, ModelReport } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 function fmt(name: string, v: number) {

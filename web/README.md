@@ -3,22 +3,27 @@
 The new dashboard, built with [coss ui](https://coss.com/ui) (Base UI + Tailwind v4) on React + Vite, over the web
 API in `amlengine/api` (Phase 6, `docs/web_frontend_spec.md`). The Streamlit dashboard is unchanged.
 
-**Where Phase 6 stands:** every screen is live (steps 6.1 to 6.5): decisions, approvals, evidence exports, drift
-checks and retrains are saved and audited. Step 6.6 removes the old snapshot and serves the built screens from the
-API.
+Every screen reads live data, and every decision, approval, export, drift check and retrain is saved and audited
+through the same service functions as Streamlit. Gate 6 (`amlengine api gate`) checks it.
 
 ## Run
 
-Two processes in development; Vite forwards `/api` to the API, so the browser sees one origin.
+Build the screens once and the API serves them: one process, one origin.
 
 ```bash
 pip install -e '.[api,dashboard]'      # once, from the repository root
-amlengine api serve                    # http://127.0.0.1:8000/api
+cd web && npm install && npm run build && cd ..
+amlengine api serve                    # http://127.0.0.1:8000
+```
+
+In development, run the API and Vite side by side; Vite forwards `/api` to the API and reloads on every change.
+
+```bash
+amlengine api serve --no-web           # http://127.0.0.1:8000/api
 ```
 
 ```bash
 cd web
-npm install
 npm run dev                            # http://localhost:5173
 ```
 
@@ -34,16 +39,6 @@ Sign in with an account from `amlengine dashboard users add NAME ROLE`. The role
 who needs two roles gets two accounts. Sessions end after `session_minutes` (config/dashboard.yaml) without
 activity, on sign-out, or when the account is removed or changes role.
 
-## Refresh the snapshot
-
-`src/data/snapshot.json` is exported from the same service functions the Streamlit screens call, so its
-shapes are what a future API would return.
-
-```bash
-.venv/bin/python web/scripts/export_snapshot.py \
-  --fixture-proposals <folder of a Gate 4 run>   # optional: no live watcher state exists yet
-```
-
 ## Layout
 
 - `src/components/ui/` coss primitives, installed with `npx shadcn@latest init @coss/style`
@@ -51,7 +46,8 @@ shapes are what a future API would return.
 - `src/screens/` one file per role screen: queue, proposals, compliance, models
 - `src/lib/api.ts` the API client (cookie session, `X-Sentinel` header on writes, errors as messages)
 - `src/lib/session.ts` sign-in, sign-out and the current session (TanStack Query)
-- `src/lib/snapshot.ts` snapshot types, mirroring `amlengine/dashboard/services.py` (goes in step 6.6)
+- `src/lib/types.ts` the shapes the API returns, mirroring `amlengine/dashboard/services.py`
+- `public/theme-init.js` sets the theme before first paint (a file, so the page's CSP can refuse inline scripts)
 
 ## Design
 

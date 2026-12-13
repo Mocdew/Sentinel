@@ -1,6 +1,4 @@
-// Typed access to the static snapshot exported by scripts/export_snapshot.py.
-// The shapes mirror amlengine/dashboard/services.py, so a later API can replace this file.
-import raw from "@/data/snapshot.json";
+// The shapes the API returns. They mirror amlengine/dashboard/services.py; keep the two in step.
 
 export type Role = "analyst" | "officer" | "auditor" | "data_scientist";
 
@@ -178,23 +176,3 @@ export interface ModelReport {
   validation?: string;
   card?: string;
 }
-
-export interface Snapshot {
-  queue_runs: Run[];
-  queue_run_id: string | null;
-  queue: QueueItem[];
-  details: Record<string, Detail>;
-  proposals: Proposal[];
-  runs: Run[];
-  audit_run_id: string | null;
-  by_policy: Record<string, PolicyScore[]>;
-  by_fatf: Record<string, FatfScore[]>;
-  policy_titles: Record<string, string>;
-  trend: TrendPoint[];
-  audit: { intact: boolean; entries: number; explanation: string; rows: AuditRow[]; events: string[] | null };
-  models: Model[];
-  feedback: { total: number; by_decision: Record<string, number>; by_day: Record<string, number>; latest: string | null };
-  roles: Record<Role, { title: string; can: string[]; sees_personal_data: boolean }>;
-}
-
-export const snapshot = raw as unknown as Snapshot;

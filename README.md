@@ -175,6 +175,17 @@ Run with `amlengine dashboard gate`.
 
 </details>
 
+<details>
+<summary><b>Gate 6 — the web screens do each role's job through the same rules</b></summary>
+
+Run with `amlengine api gate`.
+
+- [x] **12 of 12 checks passed.** Every API route is in the gate's permission table; each refuses no session (401) and every role outside its permissions (403). Personal data is masked through the API in the queue, the case file (including notes) and the audit trail. Each of 7 writes adds exactly one action row and one audit entry; sign-in, sign-out and each session ending add one entry. Writes without the `X-Sentinel` header and expired sessions are refused; the lockout holds. The same decision through Streamlit and through the API leaves the same rows. The screens build and the API serves them with its security headers. Gate 5 still passes.
+- [x] Browser smoke test, by hand: each role signs in, does its main action and still sees it after a reload
+- [ ] Decide whether Streamlit is retired or kept alongside (`docs/web_frontend_spec.md`, open decisions)
+
+</details>
+
 ---
 
 ## Get it running in 3 steps
@@ -266,6 +277,17 @@ Every command below starts with `.venv/bin/amlengine`.
 
 Roles: `analyst`, `officer`, `auditor`, `data_scientist`.
 
+### ...use the web screens *(needs the `api` and `dashboard` extras, and Node for the build)*
+
+| I want to... | Run |
+| --- | --- |
+| Build the screens (once, and after each change in `web/`) | `cd web && npm install && npm run build` |
+| Start screens and API at http://127.0.0.1:8000 (this computer only) | `api serve` |
+| Try it on a separate copy with invented proposals | `api serve --demo` *(copy kept in `dashboard/demo`)* |
+| Run Gate 6 (in a temporary folder; builds the screens) | `api gate` |
+
+Sign in with the same accounts as the Streamlit dashboard (`dashboard users add`).
+
 ---
 
 ## Where things live
@@ -283,14 +305,16 @@ Sentinel/
 ├── amlengine/                ⚙️  The Python package: checker, generator, rule engine, reports, audit log
 │   ├── ml/                      Anomaly, network, name matching, ranking, governance
 │   ├── watcher/                 Fetching, reading, change detection, proposals, approval
-│   └── dashboard/               Database, evidence connectors, role checks, sign-in, Streamlit screens
+│   ├── dashboard/               Database, evidence connectors, role checks, sign-in, Streamlit screens
+│   └── api/                     The web API: sessions, routes over the dashboard services, demo mode, Gate 6
+├── web/                      🖥️  The web screens (React + Vite); `npm run build` makes web/dist, which `api serve` serves
 ├── docs/
 │   ├── policy_format.md         How a policy file works (for reviewers)
 │   ├── policy_catalogue.md      Generated review pack with sign-off lines
 │   ├── bank_readiness.md        What a real bank deployment needs beyond the demo
 │   └── models/                  One card per model version + validation/ reports
 ├── data/                     🧪 The seed-42 dataset with its labels (labels/); rebuild with `amlengine generate --as-of 2026-11-28`
-├── tests/                    ✅ 227 tests, including independent label-vs-data checks
+├── tests/                    ✅ 292 tests, including independent label-vs-data checks
 │
 │   ── not kept in version control ──
 ├── data/feedback/               Analyst decisions recorded with `amlengine feedback`

@@ -74,6 +74,20 @@ def test_masking_for_roles_without_personal_data(world):
     assert masked["customer"].get("date_of_birth") in (None, "", "(hidden)")
 
 
+def test_names_in_notes_on_an_item_are_masked_for_roles_without_personal_data(world):
+    s, eng, con = world
+    item = sv.queue(eng, s, sv.User("Ana", "analyst"), "run-test", include_decided=True)[-1]
+    name = con.customer(item["customer_id"])["full_name"]
+    sv.act_on_item(eng, s, sv.User("Ana", "analyst"), con, "run-test", item["item_id"], "note", f"called {name}")
+    full = sv.item_detail(eng, s, sv.User("Ana", "analyst"), con, "run-test", item["item_id"])
+    assert full["history"][-1]["note"] == f"called {name}"
+    s2 = copy.deepcopy(s)
+    s2.roles["analyst"]["sees_personal_data"] = False
+    masked = sv.item_detail(eng, s2, sv.User("Ana", "analyst"), con, "run-test", item["item_id"])
+    assert masked["history"][-1]["note"] == f"called {access.mask_name(name)}"
+    assert name not in json.dumps(masked, default=str)
+
+
 def test_auditor_sees_customer_names_masked_in_the_audit_trail(world):
     s, eng, con = world
     name = con.ds.tables["customers"][0]["full_name"]

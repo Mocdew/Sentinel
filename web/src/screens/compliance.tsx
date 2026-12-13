@@ -15,7 +15,7 @@ import { toastManager } from "@/components/ui/toast";
 import { count, dateTime, humanize, pct, runLabel, shortDate } from "@/lib/format";
 import { api, download } from "@/lib/api";
 import { useMeta } from "@/lib/meta";
-import type { AuditTrail, FatfScore, PolicyScore, Run, TrendPoint } from "@/lib/snapshot";
+import type { AuditTrail, FatfScore, PolicyScore, Run, TrendPoint } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 function Rule({ value, label }: { value: number | null; label: string }) {
