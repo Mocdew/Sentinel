@@ -102,7 +102,9 @@ def item_status(engine) -> dict[str, dict]:
 
 
 def queue(engine, s: Settings, user: User, run_id: str, *, only_above_cutoff: bool = True,
-          include_decided: bool = False) -> list[dict]:
+          include_decided: bool = False, connector=None) -> list[dict]:
+    """Ranked items with their latest decision. With a connector, roles that may view customers also get
+    `customer_name` (masked for roles that don't see personal data); otherwise it is None."""
     require(s, user, "queue.view")
     status = item_status(engine)
     q = select(db.queue).where(db.queue.c.run_id == run_id).order_by(db.queue.c.rank)
@@ -116,6 +118,14 @@ def queue(engine, s: Settings, user: User, run_id: str, *, only_above_cutoff: bo
         r["decided_by"] = st["actor"] if st else None
     if not include_decided:
         rows = [r for r in rows if r["status"] in ("Open", "Escalated")]
+    names = connector is not None and can(s, user, "customer.view")
+    if names:
+        from .access import mask_name, sees_personal_data
+        full = sees_personal_data(s, user)
+    for r in rows:
+        c = connector.customer(r["customer_id"]) if names else None
+        name = (c or {}).get("full_name") or None
+        r["customer_name"] = (name if full else mask_name(name)) if name else None
     return rows
 
 

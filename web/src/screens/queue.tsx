@@ -1,57 +1,68 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftIcon } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Seal, StatusMark, type StatusTone } from "@/components/seal";
-import type { SessionUser } from "@/components/sign-in";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Kbd } from "@/components/ui/kbd";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { toastManager } from "@/components/ui/toast";
 import { dateTime, humanize, money, runLabel, shortDate, sourceLabel } from "@/lib/format";
-import { type Detail, type HistoryRow, type QueueItem, snapshot } from "@/lib/snapshot";
+import { api } from "@/lib/api";
+import { useMeta } from "@/lib/meta";
+import type { Detail, QueueItem, Run } from "@/lib/snapshot";
 import { cn } from "@/lib/utils";
 
 type Action = "true_positive" | "false_positive" | "escalate" | "note";
-const STATUS: Record<Exclude<Action, "note">, string> = {
-  escalate: "Escalated",
-  false_positive: "False positive",
-  true_positive: "True positive",
-};
-
 const STATUS_TONE: Record<string, StatusTone> = {
   Escalated: "warning",
   "False positive": "positive",
   "True positive": "negative",
 };
 
-const nameOf = (q: QueueItem) => String(snapshot.details[q.item_id]?.customer?.full_name ?? q.customer_id);
+const nameOf = (q: QueueItem) => q.customer_name ?? q.customer_id;
+const itemPath = (runId: string, itemId: string) => `/queue/${encodeURIComponent(runId)}/${encodeURIComponent(itemId)}`;
 
-export function QueueScreen({ user, onCount }: { user: SessionUser; onCount: (n: number) => void }) {
-  const run = snapshot.queue_runs.find((r) => r.run_id === snapshot.queue_run_id);
-  const [overrides, setOverrides] = useState<Record<string, { status: string; history: HistoryRow[] }>>({});
+interface ActResult {
+  message: string;
+  status: string | null;
+}
+
+export function QueueScreen({ onCount }: { onCount: (n: number) => void }) {
+  const qc = useQueryClient();
+  const runs = useQuery({ queryFn: () => api<Run[]>("/queue/runs"), queryKey: ["queue-runs"] });
+  const run = runs.data?.[0];
+  const runId = run?.run_id ?? "";
+  // Decided items come too, so "Show decided items" and the open count need no second request.
+  const queue = useQuery({
+    enabled: !!run,
+    queryFn: () => api<QueueItem[]>(`/queue/${encodeURIComponent(runId)}?decided=true`),
+    queryKey: ["queue", runId],
+  });
   const [showDecided, setShowDecided] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(
-    snapshot.queue.find((q) => q.status === "Open")?.item_id ?? null,
-  );
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [fresh, setFresh] = useState<string | null>(null);
   const [mobileDetail, setMobileDetail] = useState(false);
 
-  const all = useMemo(
-    () => snapshot.queue.map((q) => ({ ...q, status: overrides[q.item_id]?.status ?? q.status })),
-    [overrides],
-  );
+  const all = queue.data ?? [];
   const items = all.filter(
     (q) => showDecided || q.status === "Open" || q.status === "Escalated" || q.item_id === fresh,
   );
   const openCount = all.filter((q) => q.status === "Open").length;
-  useEffect(() => onCount(openCount), [onCount, openCount]);
-  const selected = items.find((q) => q.item_id === selectedId) ?? items[0];
+  useEffect(() => {
+    if (queue.data) onCount(openCount);
+  }, [onCount, openCount, queue.data]);
+  const selected =
+    items.find((q) => q.item_id === selectedId) ?? items.find((q) => q.status === "Open") ?? items[0];
 
   const move = useCallback(
     (step: number) => {
@@ -63,29 +74,48 @@ export function QueueScreen({ user, onCount }: { user: SessionUser; onCount: (n:
     [items, selected],
   );
 
-  function act(item: QueueItem, action: Action, note: string) {
-    const row: HistoryRow = { action, actor: user.name, note, ts: new Date().toISOString() };
-    setOverrides((o) => ({
-      ...o,
-      [item.item_id]: {
-        history: [...(o[item.item_id]?.history ?? []), row],
-        status: action === "note" ? (o[item.item_id]?.status ?? item.status) : STATUS[action],
-      },
-    }));
-    if (action === "note") {
-      toastManager.add({ description: `On ${nameOf(item)}'s case.`, title: "Note added", type: "success" });
-      return;
-    }
-    setFresh(item.item_id);
-    if (action !== "escalate") {
-      const next = all.find((q) => q.status === "Open" && q.item_id !== item.item_id && q.rank > item.rank);
-      if (next)
-        setTimeout(() => {
-          setSelectedId(next.item_id);
-          setFresh(null);
-        }, 900);
-    }
+  const decide = useMutation({
+    mutationFn: ({ item, action, note }: { item: QueueItem; action: Action; note: string }) =>
+      api<ActResult>(`${itemPath(runId, item.item_id)}/actions`, { body: { action, note }, method: "POST" }),
+    onError: (e) => toastManager.add({ description: e.message, title: "Not saved", type: "error" }),
+    onSuccess: (res, { item, action }) => {
+      if (res.status) {
+        qc.setQueryData<QueueItem[]>(["queue", runId], (rows) =>
+          rows?.map((q) => (q.item_id === item.item_id ? { ...q, status: res.status as string } : q)),
+        );
+      }
+      void qc.invalidateQueries({ queryKey: ["queue", runId] });
+      void qc.invalidateQueries({ queryKey: ["queue-item", runId, item.item_id] });
+      toastManager.add({
+        description: res.message,
+        title: action === "note" ? "Note added" : (res.status ?? "Saved"),
+        type: "success",
+      });
+      if (action === "note") return;
+      setFresh(item.item_id);
+      if (action !== "escalate") {
+        const next = all.find((q) => q.status === "Open" && q.item_id !== item.item_id && q.rank > item.rank);
+        if (next)
+          setTimeout(() => {
+            setSelectedId(next.item_id);
+            setFresh(null);
+          }, 900);
+      }
+    },
+  });
+
+  if (runs.isError || queue.isError) {
+    return <ScreenMessage title="Couldn't load the queue">{(runs.error ?? queue.error)?.message}</ScreenMessage>;
   }
+  if (runs.data && !run) {
+    return (
+      <ScreenMessage title="No ranked queue yet">
+        Run <code className="font-mono">amlengine assess --ml</code>, then{" "}
+        <code className="font-mono">amlengine dashboard load</code>.
+      </ScreenMessage>
+    );
+  }
+  const loading = !queue.data;
 
   return (
     <div className="grid h-[calc(100svh-3.5rem)] min-h-0 lg:grid-cols-[21rem_minmax(0,1fr)]">
@@ -93,7 +123,7 @@ export function QueueScreen({ user, onCount }: { user: SessionUser; onCount: (n:
         <div className="flex flex-col gap-3 border-b px-5 pt-5 pb-4">
           <div className="flex items-baseline justify-between gap-2">
             <p className="flex items-baseline gap-2">
-              <span className="font-display text-display-3 leading-none">{openCount}</span>
+              <span className="font-display text-display-3 leading-none">{loading ? "–" : openCount}</span>
               <span className="eyebrow">open</span>
             </p>
             {run?.includes_drafts && <Badge variant="warning">Test run</Badge>}
@@ -143,7 +173,17 @@ export function QueueScreen({ user, onCount }: { user: SessionUser; onCount: (n:
               );
             })}
           </ol>
-          {!items.length && (
+          {loading && (
+            <div aria-busy="true" aria-label="Loading the queue" className="flex flex-col">
+              {Array.from({ length: 8 }, (_, i) => (
+                <div className="flex flex-col gap-2 border-b px-5 py-3.5" key={i}>
+                  <Skeleton className="h-4 w-2/3" />
+                  <Skeleton className="h-3 w-1/3" />
+                </div>
+              ))}
+            </div>
+          )}
+          {!loading && !items.length && (
             <div className="px-5 py-12">
               <p className="font-medium text-h3">Queue cleared</p>
               <p className="mt-1 text-muted-foreground text-small">Every item above the review cut-off has a decision.</p>
@@ -166,14 +206,19 @@ export function QueueScreen({ user, onCount }: { user: SessionUser; onCount: (n:
       <section className={cn("min-h-0 min-w-0", !mobileDetail && "max-lg:hidden")}>
         {selected ? (
           <CaseFile
-            detail={snapshot.details[selected.item_id]}
-            extraHistory={overrides[selected.item_id]?.history ?? []}
+            busy={decide.isPending}
             fresh={fresh === selected.item_id}
             item={selected}
             key={selected.item_id}
-            onAct={act}
+            onAct={(item, action, note) =>
+              decide.mutateAsync({ action, item, note }).then(
+                () => true,
+                () => false,
+              )
+            }
             onBack={() => setMobileDetail(false)}
             onMove={move}
+            runId={runId}
           />
         ) : null}
       </section>
@@ -182,38 +227,45 @@ export function QueueScreen({ user, onCount }: { user: SessionUser; onCount: (n:
 }
 
 function CaseFile({
+  runId,
   item,
-  detail,
-  extraHistory,
   fresh,
+  busy,
   onAct,
   onMove,
   onBack,
 }: {
+  runId: string;
   item: QueueItem;
-  detail: Detail;
-  extraHistory: HistoryRow[];
   fresh: boolean;
-  onAct: (item: QueueItem, action: Action, note: string) => void;
+  busy: boolean;
+  /** Resolves true once the server has saved it; the note is kept if it wasn't. */
+  onAct: (item: QueueItem, action: Action, note: string) => Promise<boolean>;
   onMove: (step: number) => void;
   onBack: () => void;
 }) {
+  const query = useQuery({
+    queryFn: () => api<Detail>(itemPath(runId, item.item_id)),
+    queryKey: ["queue-item", runId, item.item_id],
+  });
+  const detail = query.data;
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const articleRef = useRef<HTMLElement>(null);
-  const c = detail.customer;
-  const history = [...detail.history, ...extraHistory];
+  const c = detail?.customer ?? null;
+  const history = detail?.history ?? [];
   const decided = item.status !== "Open";
 
   const decide = useCallback(
-    (action: Action) => {
+    async (action: Action) => {
+      if (busy) return;
       if ((action === "escalate" || action === "note") && !note.trim()) {
         setError(action === "escalate" ? "Write what you found before you escalate." : "Write the note first.");
         noteRef.current?.focus();
         return;
       }
-      onAct(item, action, note.trim());
+      if (!(await onAct(item, action, note.trim()))) return;
       if (action !== "note") {
         // Bring the header back into view so the stamp is seen, even when deciding from far down the file.
         const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -222,7 +274,7 @@ function CaseFile({
       setNote("");
       setError(null);
     },
-    [item, note, onAct],
+    [busy, item, note, onAct],
   );
 
   useEffect(() => {
@@ -232,9 +284,9 @@ function CaseFile({
       const k = e.key.toLowerCase();
       if (k === "j") onMove(1);
       else if (k === "k") onMove(-1);
-      else if (k === "t") decide("true_positive");
-      else if (k === "f") decide("false_positive");
-      else if (k === "e") decide("escalate");
+      else if (k === "t") void decide("true_positive");
+      else if (k === "f") void decide("false_positive");
+      else if (k === "e") void decide("escalate");
       else return;
       e.preventDefault();
     }
@@ -282,7 +334,7 @@ function CaseFile({
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-4">
                 <div>
-                  <h2 className="font-display text-display-3">{String(c?.full_name ?? item.customer_id)}</h2>
+                  <h2 className="font-display text-display-3">{String(c?.full_name ?? nameOf(item))}</h2>
                   <p className="mt-2 text-muted-foreground text-small">
                     Customer <span className="font-mono text-text-2">{item.customer_id}</span>, likelihood{" "}
                     {Math.round(item.probability * 100)} in 100
@@ -331,10 +383,10 @@ function CaseFile({
               </div>
 
               <TabsPanel className="px-6 pb-6 sm:px-8" value="evidence">
-                <Evidence detail={detail} />
+                <Loaded query={query}>{(d) => <Evidence detail={d} />}</Loaded>
               </TabsPanel>
               <TabsPanel className="pb-2" value="statement">
-                <Statement detail={detail} />
+                <Loaded query={query}>{(d) => <Statement detail={d} />}</Loaded>
               </TabsPanel>
               <TabsPanel className="px-6 pt-5 pb-6 sm:px-8" value="profile">
                 {c ? (
@@ -348,7 +400,7 @@ function CaseFile({
                         ["Enhanced due diligence", c.edd_completed_date ?? "Not done"],
                         ["Senior approval", c.senior_approval_date ?? "None"],
                         ["Last sanctions screen", c.last_sanctions_screen_date],
-                        ["Accounts", detail.accounts.map((a) => `${a.account_id} (${humanize(String(a.product))})`).join(", ")],
+                        ["Accounts", (detail?.accounts ?? []).map((a) => `${a.account_id} (${humanize(String(a.product))})`).join(", ")],
                       ] as [string, unknown][]
                     ).map(([k, v]) => (
                       <div className="flex justify-between gap-4 border-b py-2 text-small" key={k}>
@@ -357,15 +409,17 @@ function CaseFile({
                       </div>
                     ))}
                   </dl>
-                ) : (
+                ) : detail ? (
                   <p className="text-muted-foreground text-sm">Your role doesn't see customer records.</p>
+                ) : (
+                  <Loaded query={query}>{() => null}</Loaded>
                 )}
               </TabsPanel>
               <TabsPanel className="px-6 pt-5 pb-6 sm:px-8" value="history">
                 {history.length ? (
                   <ol className="flex flex-col">
                     {history.map((h) => (
-                      <li className="grid grid-cols-[8rem_1fr] gap-4 border-b py-3 text-small" key={h.ts + h.action}>
+                      <li className="grid grid-cols-[8rem_1fr] gap-4 border-b py-3 text-small" key={h.ts + h.action + h.note}>
                         <span className="tabular text-muted-foreground">{dateTime(h.ts)}</span>
                         <span>
                           {h.actor} marked it {humanize(h.action).toLowerCase()}
@@ -374,8 +428,10 @@ function CaseFile({
                       </li>
                     ))}
                   </ol>
-                ) : (
+                ) : detail ? (
                   <p className="text-muted-foreground text-sm">No decisions or notes yet.</p>
+                ) : (
+                  <Loaded query={query}>{() => null}</Loaded>
                 )}
               </TabsPanel>
             </Tabs>
@@ -400,19 +456,20 @@ function CaseFile({
             {error && <FieldError match>{error}</FieldError>}
           </Field>
           <div className="grid grid-cols-2 gap-2 sm:w-80">
-            <Button className="col-span-2" onClick={() => decide("escalate")}>
+            <Button className="col-span-2" disabled={busy} onClick={() => decide("escalate")}>
+              {busy && <Spinner />}
               Escalate
               <Kbd className="ms-auto hidden border-transparent bg-primary-foreground/16 text-primary-foreground sm:inline-flex">E</Kbd>
             </Button>
-            <Button onClick={() => decide("true_positive")} variant="outline">
+            <Button disabled={busy} onClick={() => decide("true_positive")} variant="outline">
               True positive
               <Kbd className="ms-auto hidden sm:inline-flex">T</Kbd>
             </Button>
-            <Button onClick={() => decide("false_positive")} variant="outline">
+            <Button disabled={busy} onClick={() => decide("false_positive")} variant="outline">
               False positive
               <Kbd className="ms-auto hidden sm:inline-flex">F</Kbd>
             </Button>
-            <Button className="col-span-2" onClick={() => decide("note")} size="sm" variant="ghost">
+            <Button className="col-span-2" disabled={busy} onClick={() => decide("note")} size="sm" variant="ghost">
               Add note only
             </Button>
           </div>
@@ -423,6 +480,7 @@ function CaseFile({
 }
 
 function Evidence({ detail }: { detail: Detail }) {
+  const { policy_titles } = useMeta();
   const entries = [
     ...detail.flags.map((f) => ({
       key: f.flag_id,
@@ -436,7 +494,7 @@ function Evidence({ detail }: { detail: Detail }) {
       reasons: f.reasons?.length ? f.reasons : [f.message],
       score: undefined,
       sub: `Policy ${f.policy_id}, severity ${f.severity}`,
-      title: snapshot.policy_titles[f.policy_id] ?? f.policy_id,
+      title: policy_titles[f.policy_id] ?? f.policy_id,
     })),
     ...detail.alerts.map((a) => ({
       key: a.alert_id,
@@ -514,6 +572,38 @@ function Statement({ detail }: { detail: Detail }) {
           </TableRow>
         </TableBody>
       </Table>
+    </div>
+  );
+}
+
+/** A tab's content once the case file has loaded; a skeleton or the error until then. */
+function Loaded({
+  query,
+  children,
+}: {
+  query: { data?: Detail; error: Error | null };
+  children: (d: Detail) => React.ReactNode;
+}) {
+  if (query.data) return children(query.data);
+  if (query.error) return <p className="px-6 pt-5 text-destructive-foreground text-small sm:px-8">{query.error.message}</p>;
+  return (
+    <div aria-busy="true" aria-label="Loading the case file" className="flex flex-col gap-3 pt-5">
+      <Skeleton className="h-4 w-1/2" />
+      <Skeleton className="h-3 w-3/4" />
+      <Skeleton className="h-3 w-2/3" />
+    </div>
+  );
+}
+
+function ScreenMessage({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="grid h-[calc(100svh-3.5rem)] place-items-center p-6">
+      <Empty>
+        <EmptyHeader>
+          <EmptyTitle>{title}</EmptyTitle>
+          <EmptyDescription>{children}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     </div>
   );
 }

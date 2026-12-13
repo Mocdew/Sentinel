@@ -7,6 +7,7 @@ import { AnchoredToastProvider, ToastProvider } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { onThemeChange, readThemePref, setThemePref } from "@/design-system/theme";
 import { type Meta, setUnauthorizedHandler } from "@/lib/api";
+import { MetaContext } from "@/lib/meta";
 import { SESSION, signedOut, useSession, useSignOut } from "@/lib/session";
 import { ComplianceScreen } from "@/screens/compliance";
 import { ModelsScreen } from "@/screens/models";
@@ -108,6 +109,7 @@ function SignedIn({
   const countFor = (id: ScreenId) => (n: number) => setCounts((c) => (c[id] === n ? c : { ...c, [id]: n }));
   const allowed = screens.some((s) => s.id === screen);
   return (
+    <MetaContext value={meta}>
     <AppShell
       badges={counts}
       can={meta.can}
@@ -118,10 +120,11 @@ function SignedIn({
       theme={theme}
       user={meta.user}
     >
-      {allowed && screen === "queue" && <QueueScreen onCount={countFor("queue")} user={meta.user} />}
+      {allowed && screen === "queue" && <QueueScreen onCount={countFor("queue")} />}
       {allowed && screen === "proposals" && <ProposalsScreen onCount={countFor("proposals")} user={meta.user} />}
       {allowed && screen === "compliance" && <ComplianceScreen />}
       {allowed && screen === "models" && <ModelsScreen />}
     </AppShell>
+    </MetaContext>
   );
 }

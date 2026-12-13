@@ -16,6 +16,8 @@ export interface QueueItem {
   reasons: string[] | null;
   status: string;
   decided_by: string | null;
+  /** Masked for roles that don't see personal data; null for roles that don't see customers. */
+  customer_name?: string | null;
 }
 
 export interface Finding {

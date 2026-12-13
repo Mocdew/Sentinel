@@ -62,11 +62,14 @@ export function screensFor(can: string[]) {
   return SCREENS.filter((s) => can.includes(s.permission));
 }
 
+/** Screens already on live data (Phase 6). The others still show the snapshot and say so in the header. */
+const LIVE: ScreenId[] = ["queue"];
+
 export type Counts = Partial<Record<ScreenId, number>>;
 
+/** Badges before a screen has loaded. The queue's count arrives when its screen loads its data. */
 export const INITIAL_COUNTS: Counts = {
   proposals: snapshot.proposals.filter((p) => p.status === "pending").length,
-  queue: snapshot.queue.filter((q) => q.status === "Open").length,
 };
 
 /** On phones the sidebar is a sheet: close it when someone else signs in. */
@@ -222,10 +225,12 @@ export function AppShell({
           <h1 className="text-h3">{current?.title}</h1>
           <div className="ms-auto flex items-center gap-3">
             {actions}
-            <span className="eyebrow hidden items-center gap-2 rounded-full border px-3 py-1 md:inline-flex">
-              <span aria-hidden="true" className="size-1.5 animate-breathe rounded-full bg-pulse" />
-              Sample data, 29 Nov snapshot
-            </span>
+            {!LIVE.includes(screen) && (
+              <span className="eyebrow hidden items-center gap-2 rounded-full border px-3 py-1 md:inline-flex">
+                <span aria-hidden="true" className="size-1.5 animate-breathe rounded-full bg-pulse" />
+                Sample data, 29 Nov snapshot
+              </span>
+            )}
           </div>
         </header>
         <div className="min-w-0 flex-1">{children}</div>

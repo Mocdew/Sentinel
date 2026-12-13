@@ -56,9 +56,19 @@ def user(request: Request, c: Context = Depends(ctx)) -> sv.User:
     return u
 
 
+def _public_run(r: dict) -> dict:
+    """A run without its folder on the server, which the screens have no use for."""
+    return {k: v for k, v in r.items() if k != "path"}
+
+
 class SignIn(BaseModel):
     name: str
     password: str
+
+
+class ItemAction(BaseModel):
+    action: str
+    note: str = ""
 
 
 def create_app(s: Settings) -> FastAPI:
@@ -134,5 +144,28 @@ def create_app(s: Settings) -> FastAPI:
     @app.get("/api/meta")
     def meta(u: sv.User = Depends(user), c: Context = Depends(ctx)):
         return sv.meta(c.s, u)
+
+    # ------------------------------------------------------------ analyst: the alert queue
+    @app.get("/api/queue/runs")
+    def queue_runs(u: sv.User = Depends(user), c: Context = Depends(ctx)):
+        sv.require(c.s, u, "queue.view")
+        return [_public_run(r) for r in sv.queue_runs(c.engine)]
+
+    @app.get("/api/queue/{run_id}")
+    def queue(run_id: str, decided: bool = False, all: bool = False, u: sv.User = Depends(user),
+              c: Context = Depends(ctx)):
+        return sv.queue(c.engine, c.s, u, run_id, only_above_cutoff=not all, include_decided=decided,
+                        connector=c.connector)
+
+    @app.get("/api/queue/{run_id}/{item_id}")
+    def queue_item(run_id: str, item_id: str, u: sv.User = Depends(user), c: Context = Depends(ctx)):
+        return sv.item_detail(c.engine, c.s, u, c.connector, run_id, item_id)
+
+    @app.post("/api/queue/{run_id}/{item_id}/actions")
+    def queue_act(run_id: str, item_id: str, body: ItemAction, u: sv.User = Depends(user),
+                  c: Context = Depends(ctx)):
+        message = sv.act_on_item(c.engine, c.s, u, c.connector, run_id, item_id, body.action, body.note)
+        status = sv.QUEUE_DECISIONS.get(body.action)
+        return {"message": message, "status": status}
 
     return app

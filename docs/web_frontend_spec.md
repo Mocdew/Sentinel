@@ -1,6 +1,6 @@
 # Phase 6 spec: the web frontend on real data
 
-Status: **agreed, in progress** (2026-12-13). Step 6.1 built on `phase-6/api`; 6.2 to 6.6 not started.
+Status: **agreed, in progress** (2026-12-13). Steps 6.1 (`phase-6/api`) and 6.2 (`phase-6/queue`) built; 6.3 to 6.6 not started.
 
 ## Goal
 
