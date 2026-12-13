@@ -92,6 +92,15 @@ export function SignIn({ notice }: { notice?: string | null }) {
               <AlertDescription>{notice}</AlertDescription>
             </Alert>
           )}
+          {facts.data?.demo && (
+            <Alert className="mt-6" variant="warning">
+              <AlertTitle>Demo copy</AlertTitle>
+              <AlertDescription>
+                Sentinel is running on a separate copy with invented watcher proposals. Decisions here don't touch
+                the real records.
+              </AlertDescription>
+            </Alert>
+          )}
           {facts.data && !facts.data.users_set_up && (
             <Alert className="mt-6" variant="warning">
               <AlertTitle>No one can sign in yet</AlertTitle>

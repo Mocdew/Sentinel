@@ -479,6 +479,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--config", type=Path, default=ROOT / "config" / "dashboard.yaml")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8000)
+    p.add_argument("--demo", type=Path, nargs="?", const=ROOT / "dashboard" / "demo", metavar="DIR",
+                   help="run on a separate copy with invented watcher proposals (default DIR: dashboard/demo)")
     p.set_defaults(func=cmd_api)
 
     p = sub.add_parser("audit-verify", help="confirm the audit log has not been altered")

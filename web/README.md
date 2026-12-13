@@ -3,9 +3,9 @@
 The new dashboard, built with [coss ui](https://coss.com/ui) (Base UI + Tailwind v4) on React + Vite, over the web
 API in `amlengine/api` (Phase 6, `docs/web_frontend_spec.md`). The Streamlit dashboard is unchanged.
 
-**Where Phase 6 stands:** sign-in, sessions and role-based navigation (step 6.1) and the Alert queue (step 6.2)
-are live: decisions and notes are saved and audited. Proposals, Compliance and Models still read the static
-snapshot below until steps 6.3 to 6.5, and say so in the header.
+**Where Phase 6 stands:** sign-in and sessions (6.1), the Alert queue (6.2) and Proposed changes (6.3) are live:
+decisions, notes, approvals and rejections are saved and audited. Compliance and Models still read the static
+snapshot below until steps 6.4 and 6.5, and say so in the header.
 
 ## Run
 
@@ -20,6 +20,14 @@ amlengine api serve                    # http://127.0.0.1:8000/api
 cd web
 npm install
 npm run dev                            # http://localhost:5173
+```
+
+To try it without touching the real records, start the API in demo mode instead. The first start copies the
+database, audit log, data, FATF profile and policies into `dashboard/demo` (git-ignored) and loads invented
+watcher proposals from the Gate 4 test pages; delete that folder to start over.
+
+```bash
+amlengine api serve --demo
 ```
 
 Sign in with an account from `amlengine dashboard users add NAME ROLE`. The role comes from the account: someone

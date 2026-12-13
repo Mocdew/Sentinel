@@ -1,7 +1,7 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftIcon, ChevronRightIcon, ExternalLinkIcon, FlaskConicalIcon } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { StatusMark } from "@/components/seal";
-import type { SessionUser } from "@/components/sign-in";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -13,12 +13,17 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { toastManager } from "@/components/ui/toast";
 import { dateTime, humanize, shortDate } from "@/lib/format";
-import { type Proposal, snapshot } from "@/lib/snapshot";
+import { api } from "@/lib/api";
+import { useMeta } from "@/lib/meta";
+import type { Proposal } from "@/lib/snapshot";
 import { cn } from "@/lib/utils";
 
 const CHANGE_LABEL: Record<string, string> = {
@@ -32,37 +37,52 @@ const CHANGE_LABEL: Record<string, string> = {
   publication_unmatched: "New publication",
 };
 
-type Decision = NonNullable<Proposal["decision"]> & { status: Proposal["status"] };
+const KEY = ["proposals"] as const;
 
-export function ProposalsScreen({ user, onCount }: { user: SessionUser; onCount: (n: number) => void }) {
-  const [decisions, setDecisions] = useState<Record<string, Decision>>({});
+export function ProposalsScreen({ onCount }: { onCount: (n: number) => void }) {
+  const qc = useQueryClient();
+  const query = useQuery({ queryFn: () => api<Proposal[]>("/proposals?decided=true"), queryKey: KEY });
   const [fresh, setFresh] = useState<string | null>(null);
-  const all = useMemo(
-    () =>
-      snapshot.proposals.map((p) =>
-        decisions[p.id] ? { ...p, decision: decisions[p.id], status: decisions[p.id].status } : p,
-      ),
-    [decisions],
-  );
+  const all = query.data ?? [];
   const pending = all.filter((p) => p.status === "pending");
   const decided = all.filter((p) => p.status !== "pending");
-  useEffect(() => onCount(pending.length), [onCount, pending.length]);
-  const [selectedId, setSelectedId] = useState(pending[0]?.id ?? all[0]?.id);
+  useEffect(() => {
+    if (query.data) onCount(pending.length);
+  }, [onCount, pending.length, query.data]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mobileDetail, setMobileDetail] = useState(false);
-  const selected = all.find((p) => p.id === selectedId);
+  const selected = all.find((p) => p.id === selectedId) ?? pending[0] ?? all[0];
 
-  function decide(p: Proposal, approve: boolean, note: string) {
-    setDecisions((d) => ({
-      ...d,
-      [p.id]: { by: user.name, note, on: new Date().toISOString(), status: approve ? "approved" : "rejected" },
-    }));
-    setFresh(p.id);
-    toastManager.add({
-      description: approve ? "The previous version is kept. Prototype: nothing was changed." : "Your reason is on record.",
-      title: approve ? `${p.id} approved` : `${p.id} rejected`,
-      type: approve ? "success" : "info",
-    });
+  const decide = useMutation({
+    mutationFn: ({ p, approve, note }: { p: Proposal; approve: boolean; note: string }) =>
+      api<{ message: string; proposal: Proposal }>(`/proposals/${encodeURIComponent(p.id)}/decision`, {
+        body: { approve, note },
+        method: "POST",
+      }),
+    onError: (e) => toastManager.add({ description: e.message, title: "Not saved", type: "error" }),
+    onSuccess: (res, { approve }) => {
+      qc.setQueryData<Proposal[]>(KEY, (rows) => rows?.map((x) => (x.id === res.proposal.id ? res.proposal : x)));
+      void qc.invalidateQueries({ queryKey: KEY });
+      setSelectedId(res.proposal.id);
+      setFresh(res.proposal.id);
+      toastManager.add({
+        description: res.message,
+        title: approve ? `${res.proposal.id} approved` : `${res.proposal.id} rejected`,
+        type: approve ? "success" : "info",
+      });
+    },
+  });
+
+  if (query.isError) return <ScreenMessage title="Couldn't load the proposals">{query.error.message}</ScreenMessage>;
+  if (query.data && !all.length) {
+    return (
+      <ScreenMessage title="Nothing to decide">
+        The regulatory watcher hasn't proposed any changes yet. They appear here after it reads its sources:{" "}
+        <code className="font-mono">amlengine watch run --live</code>.
+      </ScreenMessage>
+    );
   }
+  const loading = !query.data;
 
   const row = (p: Proposal) => (
     <li key={p.id}>
@@ -84,7 +104,13 @@ export function ProposalsScreen({ user, onCount }: { user: SessionUser; onCount:
           <span
             className={cn(
               "font-mono text-micro",
-              p.status === "pending" ? "text-faint" : p.status === "approved" ? "text-positive" : "text-negative",
+              p.status === "pending"
+                ? "text-faint"
+                : p.status === "approved"
+                  ? "text-positive"
+                  : p.status === "rejected"
+                    ? "text-negative"
+                    : "text-muted-foreground",
             )}
           >
             {p.status === "pending" ? p.id : humanize(p.status)}
@@ -100,7 +126,7 @@ export function ProposalsScreen({ user, onCount }: { user: SessionUser; onCount:
       <aside className={cn("flex min-h-0 flex-col border-e bg-bg-sunken/60", mobileDetail && "max-lg:hidden")}>
         <div className="border-b px-5 pt-5 pb-4">
           <p className="flex items-baseline gap-2">
-            <span className="font-display text-display-3 leading-none">{pending.length}</span>
+            <span className="font-display text-display-3 leading-none">{loading ? "–" : pending.length}</span>
             <span className="eyebrow">to decide</span>
           </p>
           <p className="mt-3 text-muted-foreground text-small">
@@ -108,6 +134,19 @@ export function ProposalsScreen({ user, onCount }: { user: SessionUser; onCount:
           </p>
         </div>
         <ScrollArea className="min-h-0 flex-1">
+          {loading && (
+            <div aria-busy="true" aria-label="Loading the proposals" className="flex flex-col">
+              {Array.from({ length: 6 }, (_, i) => (
+                <div className="flex flex-col gap-2 border-b px-5 py-3.5" key={i}>
+                  <Skeleton className="h-3 w-1/3" />
+                  <Skeleton className="h-4 w-5/6" />
+                </div>
+              ))}
+            </div>
+          )}
+          {!loading && !pending.length && (
+            <p className="px-5 py-6 text-muted-foreground text-small">Every proposal has a decision.</p>
+          )}
           <ul aria-label="Proposals to decide">{pending.map(row)}</ul>
           <Collapsible>
             <CollapsibleTrigger className="flex w-full items-center gap-1.5 px-5 py-3 text-muted-foreground text-small hover:text-foreground">
@@ -123,10 +162,16 @@ export function ProposalsScreen({ user, onCount }: { user: SessionUser; onCount:
       <section className={cn("min-h-0 min-w-0", !mobileDetail && "max-lg:hidden")}>
         {selected && (
           <ProposalDoc
+            busy={decide.isPending}
             fresh={fresh === selected.id}
             key={selected.id}
             onBack={() => setMobileDetail(false)}
-            onDecide={decide}
+            onDecide={(p, approve, note) =>
+              decide.mutateAsync({ approve, note, p }).then(
+                () => true,
+                () => false,
+              )
+            }
             p={selected}
           />
         )}
@@ -138,14 +183,18 @@ export function ProposalsScreen({ user, onCount }: { user: SessionUser; onCount:
 function ProposalDoc({
   p,
   fresh,
+  busy,
   onDecide,
   onBack,
 }: {
   p: Proposal;
   fresh: boolean;
-  onDecide: (p: Proposal, approve: boolean, note: string) => void;
+  busy: boolean;
+  /** Resolves true once the server has saved it; the reason is kept if it wasn't. */
+  onDecide: (p: Proposal, approve: boolean, note: string) => Promise<boolean>;
   onBack: () => void;
 }) {
+  const { policy_titles } = useMeta();
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -156,7 +205,7 @@ function ProposalDoc({
       return;
     }
     if (approve) setConfirm(true);
-    else onDecide(p, false, note.trim());
+    else void onDecide(p, false, note.trim());
   }
 
   const what =
@@ -187,7 +236,11 @@ function ProposalDoc({
             </p>
             {p.status !== "pending" && (
               <div className="absolute end-6 top-6 sm:end-8 sm:top-8">
-                <StatusMark fresh={fresh} icon={p.status === "approved" ? "check" : "x"} tone={p.status === "approved" ? "positive" : "negative"}>
+                <StatusMark
+                  fresh={fresh}
+                  icon={p.status === "approved" ? "check" : p.status === "rejected" ? "x" : undefined}
+                  tone={p.status === "approved" ? "positive" : p.status === "rejected" ? "negative" : "info"}
+                >
                   {humanize(p.status)}
                 </StatusMark>
               </div>
@@ -235,7 +288,7 @@ function ProposalDoc({
                 {p.affected_policies.map((id) => (
                   <li className="flex gap-4 border-b py-2.5 text-small last:border-b-0" key={id}>
                     <span className="w-16 shrink-0 font-mono text-text-2">{id}</span>
-                    <span className="text-muted-foreground">{snapshot.policy_titles[id] ?? ""}</span>
+                    <span className="text-muted-foreground">{policy_titles[id] ?? ""}</span>
                   </li>
                 ))}
               </ul>
@@ -261,10 +314,11 @@ function ProposalDoc({
                 {error && <FieldError match>{error}</FieldError>}
               </Field>
               <div className="mt-4 flex flex-wrap gap-2">
-                <Button onClick={() => start(true)} variant="accent">
+                <Button disabled={busy} onClick={() => start(true)} variant="accent">
+                  {busy && <Spinner />}
                   Approve change
                 </Button>
-                <Button onClick={() => start(false)} variant="outline">
+                <Button disabled={busy} onClick={() => start(false)} variant="outline">
                   Reject
                 </Button>
               </div>
@@ -273,7 +327,7 @@ function ProposalDoc({
             <section className="border-t px-6 py-6 sm:px-8">
               <h3 className="eyebrow">Decision</h3>
               <p className="mt-2 text-sm">
-                {humanize(p.status)} by {p.decision?.by}
+                {humanize(p.status)} by {p.decision?.by === "watcher" ? "the watcher" : p.decision?.by}
                 {p.decision?.on ? ` on ${shortDate(p.decision.on)}` : ""}.
               </p>
               <p className="mt-1 text-muted-foreground text-sm">{p.decision?.note || "No reason recorded."}</p>
@@ -292,7 +346,7 @@ function ProposalDoc({
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
-              <AlertDialogClose onClick={() => onDecide(p, true, note.trim())} render={<Button variant="accent" />}>
+              <AlertDialogClose onClick={() => void onDecide(p, true, note.trim())} render={<Button variant="accent" />}>
                 Approve change
               </AlertDialogClose>
             </AlertDialogFooter>
@@ -367,6 +421,19 @@ function Redline({ prev, next }: { prev: unknown; next: unknown }) {
         <p className="eyebrow">Proposed</p>
         <div className="mt-1 text-positive">{show(next)}</div>
       </div>
+    </div>
+  );
+}
+
+function ScreenMessage({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="grid h-[calc(100svh-3.5rem)] place-items-center p-6">
+      <Empty>
+        <EmptyHeader>
+          <EmptyTitle>{title}</EmptyTitle>
+          <EmptyDescription>{children}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     </div>
   );
 }

@@ -70,7 +70,8 @@ export interface Detail {
 
 export interface Proposal {
   id: string;
-  status: "pending" | "approved" | "rejected";
+  /** withdrawn and superseded are set by the watcher itself, never by a person. */
+  status: "pending" | "approved" | "rejected" | "withdrawn" | "superseded";
   created_at: string;
   summary: string;
   source: { id: string; title: string; url: string; fetched_at: string; snapshot_sha256: string; fatf: string[] };
@@ -79,7 +80,7 @@ export interface Proposal {
   old_value: unknown;
   new_value: unknown;
   affected_policies: string[];
-  decision: { by: string; on: string; note: string } | null;
+  decision: { by: string | null; on: string | null; note: string | null } | null;
   fixture?: boolean;
 }
 

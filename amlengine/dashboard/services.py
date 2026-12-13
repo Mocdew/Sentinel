@@ -65,7 +65,7 @@ def public_facts(s: Settings) -> dict:
     from .access import load_users
     profile = read_yaml(s.profile_path) if s.profile_path.exists() else {}
     return {"policies": len(policy_titles(s)), "profile_version": profile.get("version"),
-            "users_set_up": bool(load_users(s.users_file))}
+            "users_set_up": bool(load_users(s.users_file)), "demo": bool(s.extra.get("demo"))}
 
 
 def meta(s: Settings, user: User) -> dict:
@@ -76,7 +76,7 @@ def meta(s: Settings, user: User) -> dict:
     return {"user": {"name": user.name, "role": user.role, "title": role["title"]},
             "can": list(role.get("can", [])), "sees_personal_data": bool(role.get("sees_personal_data")),
             "roles": {k: v["title"] for k, v in s.roles.items()}, "policy_titles": policy_titles(s),
-            "session_minutes": s.extra.get("session_minutes", 30)}
+            "session_minutes": s.extra.get("session_minutes", 30), "demo": bool(s.extra.get("demo"))}
 
 
 # ================================================================== analyst

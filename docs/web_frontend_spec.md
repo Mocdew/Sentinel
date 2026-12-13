@@ -1,6 +1,6 @@
 # Phase 6 spec: the web frontend on real data
 
-Status: **agreed, in progress** (2026-12-13). Steps 6.1 (`phase-6/api`) and 6.2 (`phase-6/queue`) built; 6.3 to 6.6 not started.
+Status: **agreed, in progress** (2026-12-13). Steps 6.1 (`phase-6/api`), 6.2 (`phase-6/queue`) and 6.3 (`phase-6/proposals`) built; 6.4 to 6.6 not started.
 
 ## Goal
 
@@ -145,9 +145,11 @@ prototype already does.
 ## Open decisions for you
 
 1. **Streamlit:** retire it once Gate 6 passes, or keep it alongside as a fallback?
-2. **Proposals with no live watcher state:** the officer screen will be empty until a watcher run happens.
-   Show the empty state, or add a `--demo-proposals` option that loads the Gate 4 fixtures into a separate
-   demo state folder (clearly marked "fixture" on screen, as in the prototype)?
+2. ~~Proposals with no live watcher state~~ **Decided in 6.3: both.** Without a watcher run the officer sees an
+   empty state naming `amlengine watch run --live`. `amlengine api serve --demo [DIR]` runs on a separate copy
+   (database, audit log, data, profile, policies, watcher state; default DIR `dashboard/demo`) seeded from the
+   Gate 4 fixtures, each proposal marked "fixture" and the header saying "Demo copy". Step 6.5 must point model
+   building at the copy too before retrain works in demo mode.
 3. **Retrain:** an ordinary request for v1 (simplest), or a background job from the start?
 4. **Demo accounts:** today only one analyst account exists. Should I add a script that creates one account
    per role for local testing (passwords generated and written to a git-ignored file, never shown in chat)?

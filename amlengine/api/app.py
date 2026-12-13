@@ -66,6 +66,18 @@ class SignIn(BaseModel):
     password: str
 
 
+def _public_proposal(p: dict) -> dict:
+    """A proposal without the server's file paths (the saved source copy, where an approval was written)."""
+    out = {k: v for k, v in p.items() if k != "applied"}
+    out["source"] = {k: v for k, v in p["source"].items() if k != "snapshot_file"}
+    return out
+
+
+class ProposalDecision(BaseModel):
+    approve: bool
+    note: str = ""
+
+
 class ItemAction(BaseModel):
     action: str
     note: str = ""
@@ -167,5 +179,19 @@ def create_app(s: Settings) -> FastAPI:
         message = sv.act_on_item(c.engine, c.s, u, c.connector, run_id, item_id, body.action, body.note)
         status = sv.QUEUE_DECISIONS.get(body.action)
         return {"message": message, "status": status}
+
+    # ------------------------------------------------------------ officer: watcher proposals
+    @app.get("/api/proposals")
+    def proposals(decided: bool = False, u: sv.User = Depends(user), c: Context = Depends(ctx)):
+        return [_public_proposal(p) for p in sv.proposals(c.s, u, include_decided=decided)]
+
+    @app.get("/api/proposals/{pid}")
+    def proposal(pid: str, u: sv.User = Depends(user), c: Context = Depends(ctx)):
+        return _public_proposal(sv.proposal(c.s, u, pid))
+
+    @app.post("/api/proposals/{pid}/decision")
+    def decide_proposal(pid: str, body: ProposalDecision, u: sv.User = Depends(user), c: Context = Depends(ctx)):
+        message = sv.decide_proposal(c.engine, c.s, u, pid, body.approve, body.note)
+        return {"message": message, "proposal": _public_proposal(sv.proposal(c.s, u, pid))}
 
     return app

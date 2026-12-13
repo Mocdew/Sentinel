@@ -121,7 +121,7 @@ function SignedIn({
       user={meta.user}
     >
       {allowed && screen === "queue" && <QueueScreen onCount={countFor("queue")} />}
-      {allowed && screen === "proposals" && <ProposalsScreen onCount={countFor("proposals")} user={meta.user} />}
+      {allowed && screen === "proposals" && <ProposalsScreen onCount={countFor("proposals")} />}
       {allowed && screen === "compliance" && <ComplianceScreen />}
       {allowed && screen === "models" && <ModelsScreen />}
     </AppShell>

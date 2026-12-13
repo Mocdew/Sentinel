@@ -53,6 +53,8 @@ export interface PublicFacts {
   policies: number;
   profile_version: number | null;
   users_set_up: boolean;
+  /** `amlengine api serve --demo`: a separate copy with invented watcher proposals. */
+  demo: boolean;
 }
 
 export interface Meta {
@@ -62,4 +64,5 @@ export interface Meta {
   roles: Record<Role, string>;
   policy_titles: Record<string, string>;
   session_minutes: number;
+  demo: boolean;
 }

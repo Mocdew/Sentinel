@@ -40,7 +40,7 @@ def events(s):
 def test_public_facts_say_nothing_about_customers(client):
     r = client.get("/api/public")
     assert r.status_code == 200
-    assert set(r.json()) == {"policies", "profile_version", "users_set_up"}
+    assert set(r.json()) == {"policies", "profile_version", "users_set_up", "demo"} and r.json()["demo"] is False
     assert r.json()["policies"] >= 12 and r.json()["users_set_up"] is True
 
 

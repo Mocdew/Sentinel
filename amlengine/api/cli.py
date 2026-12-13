@@ -12,7 +12,17 @@ def run(args) -> int:
             print("The API needs its extras: pip install -e '.[api,dashboard]'")
             return 1
         from .app import create_app
-        app = create_app(Settings.load(args.config))
+        s = Settings.load(args.config)
+        if args.demo:
+            from .demo import prepare_demo
+            try:
+                s = prepare_demo(s, args.demo)
+            except ValueError as e:
+                print(f"Not started: {e}")
+                return 1
+            print(f"DEMO MODE on the copy in {args.demo}: proposals are invented Gate 4 fixtures, "
+                  "and nothing touches the real database, audit log, data, profile or policies.")
+        app = create_app(s)
         print(f"Sentinel API on http://{args.host}:{args.port}/api (Ctrl+C to stop). "
               "In development run the screens with `npm run dev` in web/.")
         uvicorn.run(app, host=args.host, port=args.port, log_level="info", timeout_keep_alive=5)

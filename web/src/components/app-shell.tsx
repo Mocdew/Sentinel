@@ -1,6 +1,7 @@
 import {
   BrainCircuitIcon,
   ChevronsUpDownIcon,
+  FlaskConicalIcon,
   GitPullRequestArrowIcon,
   type LucideIcon,
   ListChecksIcon,
@@ -45,7 +46,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Seal } from "@/components/seal";
 import { initials } from "@/lib/format";
-import { snapshot } from "@/lib/snapshot";
+import { useMeta } from "@/lib/meta";
 
 export type ScreenId = "queue" | "proposals" | "compliance" | "models";
 export type Theme = "light" | "dark" | "system";
@@ -63,14 +64,12 @@ export function screensFor(can: string[]) {
 }
 
 /** Screens already on live data (Phase 6). The others still show the snapshot and say so in the header. */
-const LIVE: ScreenId[] = ["queue"];
+const LIVE: ScreenId[] = ["queue", "proposals"];
 
 export type Counts = Partial<Record<ScreenId, number>>;
 
-/** Badges before a screen has loaded. The queue's count arrives when its screen loads its data. */
-export const INITIAL_COUNTS: Counts = {
-  proposals: snapshot.proposals.filter((p) => p.status === "pending").length,
-};
+/** Badges before a screen has loaded: none. Each count arrives when its screen loads its data. */
+export const INITIAL_COUNTS: Counts = {};
 
 /** On phones the sidebar is a sheet: close it when someone else signs in. */
 function CloseSheetOn({ value }: { value: string }) {
@@ -133,6 +132,7 @@ export function AppShell({
   children: ReactNode;
 }) {
   const screens = screensFor(can);
+  const { demo } = useMeta();
   const current = SCREENS.find((s) => s.id === screen);
 
   return (
@@ -225,6 +225,15 @@ export function AppShell({
           <h1 className="text-h3">{current?.title}</h1>
           <div className="ms-auto flex items-center gap-3">
             {actions}
+            {demo && (
+              <span
+                className="eyebrow inline-flex items-center gap-2 rounded-full border border-warning/40 bg-warning-soft px-3 py-1 text-warning"
+                title="A separate copy with invented watcher proposals. Nothing here touches the real records."
+              >
+                <FlaskConicalIcon aria-hidden="true" className="size-3.5" />
+                Demo copy
+              </span>
+            )}
             {!LIVE.includes(screen) && (
               <span className="eyebrow hidden items-center gap-2 rounded-full border px-3 py-1 md:inline-flex">
                 <span aria-hidden="true" className="size-1.5 animate-breathe rounded-full bg-pulse" />
