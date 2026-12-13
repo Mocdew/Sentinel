@@ -1,0 +1,74 @@
+/*
+ * Tailwind v4 bridge for the Pulse design system.
+ *
+ * Usage (Tailwind v4, CSS-first config):
+ *   @import "tailwindcss";
+ *   @import "./tokens.css";     // the raw tokens, base layer, utilities
+ *   @import "./tailwind.css";   // this file — exposes tokens as utilities
+ *
+ * After this, utilities like bg-surface, text-muted, border-border-strong,
+ * text-h2, rounded-lg, shadow-md, and the dark: variant all work.
+ */
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg-sunken: var(--bg-sunken);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-elevated: var(--elevated);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input-border: var(--input-border);
+  --color-text: var(--text);
+  --color-text-2: var(--text-2);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-pulse: var(--pulse);
+  --color-pulse-strong: var(--pulse-strong);
+  --color-pulse-ink: var(--pulse-ink);
+  --color-pulse-text: var(--pulse-text);
+  --color-pulse-soft: var(--pulse-soft);
+  --color-aurora: var(--aurora);
+  --color-positive: var(--positive);
+  --color-positive-soft: var(--positive-soft);
+  --color-negative: var(--negative);
+  --color-negative-soft: var(--negative-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-focus: var(--focus);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --font-serif: var(--font-serif);
+  --font-display: var(--font-sans);
+
+  /* Type scale (Tailwind reads --text-*--line-height for the paired leading). */
+  --text-micro: 0.75rem;      --text-micro--line-height: 1rem;
+  --text-small: 0.8125rem;    --text-small--line-height: 1.25rem;
+  --text-body: 0.9375rem;     --text-body--line-height: 1.5rem;
+  --text-lead: 1.125rem;      --text-lead--line-height: 1.75rem;
+  --text-h3: 1.125rem;        --text-h3--line-height: 1.5rem;
+  --text-h2: 1.5rem;          --text-h2--line-height: 2rem;
+  --text-h1: 2rem;            --text-h1--line-height: 2.375rem;
+  --text-metric: 1.75rem;     --text-metric--line-height: 2rem;
+  --text-display-3: clamp(1.75rem, 1.1rem + 2vw, 2.75rem);   --text-display-3--line-height: 1.08;
+  --text-display-2: clamp(2.25rem, 1.15rem + 3.6vw, 4.5rem); --text-display-2--line-height: 1.02;
+  --text-display-1: clamp(3rem, 0.9rem + 7.6vw, 8.75rem);    --text-display-1--line-height: 0.94;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* Drive the dark: variant off data-theme instead of the prefers-color-scheme
+   media query, so you can scope dark to any subtree. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));

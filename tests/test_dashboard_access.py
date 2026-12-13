@@ -3,15 +3,12 @@ import copy
 import json
 import os
 import stat
-from pathlib import Path
 
 import pytest
-from streamlit.testing.v1 import AppTest
 
 from amlengine.dashboard import access, connectors, db, services as sv
 from tests.dashboard_env import build_world
 
-APP = str(Path(sv.__file__).with_name("app.py"))
 PW = "correct horse battery"
 
 
@@ -74,6 +71,20 @@ def test_masking_for_roles_without_personal_data(world):
     assert masked["customer"].get("date_of_birth") in (None, "", "(hidden)")
 
 
+def test_names_in_notes_on_an_item_are_masked_for_roles_without_personal_data(world):
+    s, eng, con = world
+    item = sv.queue(eng, s, sv.User("Ana", "analyst"), "run-test", include_decided=True)[-1]
+    name = con.customer(item["customer_id"])["full_name"]
+    sv.act_on_item(eng, s, sv.User("Ana", "analyst"), con, "run-test", item["item_id"], "note", f"called {name}")
+    full = sv.item_detail(eng, s, sv.User("Ana", "analyst"), con, "run-test", item["item_id"])
+    assert full["history"][-1]["note"] == f"called {name}"
+    s2 = copy.deepcopy(s)
+    s2.roles["analyst"]["sees_personal_data"] = False
+    masked = sv.item_detail(eng, s2, sv.User("Ana", "analyst"), con, "run-test", item["item_id"])
+    assert masked["history"][-1]["note"] == f"called {access.mask_name(name)}"
+    assert name not in json.dumps(masked, default=str)
+
+
 def test_auditor_sees_customer_names_masked_in_the_audit_trail(world):
     s, eng, con = world
     name = con.ds.tables["customers"][0]["full_name"]
@@ -83,42 +94,23 @@ def test_auditor_sees_customer_names_masked_in_the_audit_trail(world):
 
 
 def test_each_role_sees_only_its_own_screens(world):
+    from amlengine.dashboard.gate import SCREEN_FOR
     s, _, _ = world
     expect = {"analyst": ["Alert queue"], "officer": ["Proposed changes"],
               "auditor": ["Compliance and audit"], "data_scientist": ["Models"]}
     for role, pages in expect.items():
-        allowed = [t for perm, (t, _) in __import__("amlengine.dashboard.app", fromlist=["PAGES"]).PAGES.items()
-                   if sv.can(s, sv.User("x", role), perm)]
-        assert allowed == pages
+        can = sv.meta(s, sv.User("x", role))["can"]
+        assert [title for perm, title in SCREEN_FOR.items() if perm in can] == pages
 
 
-def _app(s):
-    real = copy.copy(s)
-    real.extra = {**s.extra, "test_mode": False}      # the real sign-in path
-    at = AppTest.from_file(APP, default_timeout=60)
-    at.session_state["settings"] = real
-    return at
-
-
-def test_screen_needs_sign_in_and_a_wrong_password_gets_nothing(world):
-    s, _, _ = world
-    at = _app(s)
-    at.session_state["test_user"] = sv.User("Ana", "analyst")     # ignored outside test mode
-    at.run()
-    assert not at.exception and at.title[0].value == "Sentinel" and not at.header
-    at.text_input(key="si_name").input("Ana")
-    at.text_input(key="si_password").input("wrong")
-    at.button[0].click().run()
-    assert any("not recognised" in e.value for e in at.error) and not at.header
-
-
-def test_screen_signs_in_and_shows_only_the_role_screen(world):
-    s, _, _ = world
-    at = _app(s)
-    at.run()
-    at.text_input(key="si_name").input("Olu")
-    at.text_input(key="si_password").input(PW)
-    at.button[0].click().run()
-    assert not at.exception, at.exception
-    assert at.header[0].value == "Proposed changes"
-    assert [o for o in at.sidebar.radio[0].options] == ["Proposed changes"]
+def test_demo_accounts_are_created_once_and_can_sign_in(tmp_path):
+    import dataclasses
+    s = build_world(tmp_path)
+    accounts = [{"name": "analyst", "role": "analyst", "password": "analyst-demo-2026"},
+                {"name": "officer", "role": "officer", "password": "officer-demo-2026"}]
+    s = dataclasses.replace(s, extra={**s.extra, "demo_accounts": accounts})
+    assert access.seed_demo_accounts(s) == ["analyst", "officer"]
+    assert access.seed_demo_accounts(s) == []          # already there: left alone
+    assert access.authenticate(s, "analyst", "analyst-demo-2026").role == "analyst"
+    facts = sv.public_facts(s)["demo_accounts"]
+    assert [(a["name"], a["title"]) for a in facts] == [("analyst", "Compliance analyst"), ("officer", "Compliance officer")]

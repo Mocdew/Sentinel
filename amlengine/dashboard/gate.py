@@ -1,10 +1,11 @@
 """Gate 5: each role can do its job on the dashboard, and only its job.
 
-Runs in a temporary folder: a small generated world, four signed-in users (one per
-role), the screens driven through Streamlit's test runner by the real sign-in path.
+Runs in a temporary folder: a small generated world, four signed-in users (one per role), driven through the
+web API (`amlengine/api`) by the real sign-in path, the way the screens in web/ use it. Until step 6.7 it drove
+the Streamlit screens; the checks and their meaning are unchanged.
 
   1. sign-in: no screen without it; a wrong password gets nothing
-  2. each role, signed in on the screen, sees only its own screen and completes its tasks
+  2. each role, signed in, is offered only its own screen and completes its tasks
   3. no role can do another role's actions (checked in the service layer, all 4 x 4)
   4. every dashboard action is in the audit log, and the chain is intact
   5. no score reaches a screen without its reasons (the gate world and the real loaded runs)
@@ -12,7 +13,7 @@ role), the screens driven through Streamlit's test runner by the real sign-in pa
 """
 from __future__ import annotations
 
-import copy
+import io
 import json
 import tempfile
 import zipfile
@@ -37,33 +38,32 @@ def _run_data_dir(run_data: dict, current: Path) -> Path | None:
     return None
 
 
-APP = str(Path(__file__).with_name("app.py"))
 PW = "gate five test password"
 USERS = {"analyst": "Gate Analyst", "officer": "Gate Officer", "auditor": "Gate Auditor",
          "data_scientist": "Gate Scientist"}
 SCREENS = {"analyst": "Alert queue", "officer": "Proposed changes", "auditor": "Compliance and audit",
            "data_scientist": "Models"}
+# The screen each permission opens, as web/src/components/app-shell.tsx offers them (screensFor).
+SCREEN_FOR = {"queue.view": "Alert queue", "proposals.view": "Proposed changes",
+              "compliance.view": "Compliance and audit", "models.view": "Models"}
+H = {"X-Sentinel": "1"}
+
+
+def _client(s: Settings):
+    from fastapi.testclient import TestClient
+    from ..api.app import create_app
+    return TestClient(create_app(s), base_url="http://localhost")
 
 
 def _signed_in(s: Settings, role: str):
-    from streamlit.testing.v1 import AppTest
-    at = AppTest.from_file(APP, default_timeout=180)
-    real = copy.copy(s)
-    real.extra = {**s.extra, "test_mode": False}
-    at.session_state["settings"] = real
-    at.run()
-    at.text_input(key="si_name").input(USERS[role])
-    at.text_input(key="si_password").input(PW)
-    at.button[0].click().run()
-    return at
-
-
-def _ok(at) -> bool:
-    return not at.exception
+    """A browser session for the role's gate user, signed in through the API's sign-in route."""
+    c = _client(s)
+    r = c.post("/api/session", json={"name": USERS[role], "password": PW}, headers=H)
+    return c, r
 
 
 def run_gate5(*, work: Path | None = None, dashboard_config: Path = DEFAULT_DASHBOARD) -> dict:
-    from streamlit.testing.v1 import AppTest
+    from urllib.parse import quote
     from ..watcher.fetch import OfflineFetcher
     from ..watcher.run import run_watch
     tmp = Path(work) if work else Path(tempfile.mkdtemp(prefix="gate5-"))
@@ -82,67 +82,67 @@ def run_gate5(*, work: Path | None = None, dashboard_config: Path = DEFAULT_DASH
         checks.append({"check": name, "passed": bool(ok), "detail": detail})
 
     # 1. sign-in
-    at = AppTest.from_file(APP, default_timeout=60)
-    at.session_state["settings"] = copy.copy(s)
-    at.session_state["settings"].extra = {**s.extra, "test_mode": False}
-    at.run()
-    check("No screen without signing in", _ok(at) and not at.header and at.title[0].value == "Sentinel")
-    at.text_input(key="si_name").input(USERS["analyst"])
-    at.text_input(key="si_password").input("not the password at all")
-    at.button[0].click().run()
-    check("A wrong password gets nothing", _ok(at) and not at.header and any("not recognised" in e.value for e in at.error))
+    anon = _client(s)
+    check("No screen without signing in",
+          anon.get("/api/public").status_code == 200 and anon.get("/api/meta").status_code == 401
+          and anon.get("/api/queue/run-test").status_code == 401)
+    r = anon.post("/api/session", json={"name": USERS["analyst"], "password": "not the password at all"}, headers=H)
+    check("A wrong password gets nothing", r.status_code == 401 and "not recognised" in r.json().get("error", "")
+          and not anon.cookies and anon.get("/api/meta").status_code == 401)
 
     # 2. each role on its own screen
     for role in USERS:
-        at = _signed_in(s, role)
-        shown = list(at.sidebar.radio[0].options) if at.sidebar.radio else []
-        check(f"{s.roles[role]['title']} sees only their screen", _ok(at) and shown == [SCREENS[role]],
-              ", ".join(shown) or str(at.exception))
+        c, r = _signed_in(s, role)
+        shown = [SCREEN_FOR[p] for p in SCREEN_FOR if p in r.json().get("can", [])] if r.status_code == 200 else []
+        check(f"{s.roles[role]['title']} sees only their screen", r.status_code == 200 and shown == [SCREENS[role]],
+              ", ".join(shown) or f"sign-in {r.status_code}")
         if role == "analyst":
             before = len(sv.queue(eng, s, sv.User(USERS[role], role), "run-test"))
-            at.button(key="qb_true_positive").click().run()
+            first = c.get("/api/queue/run-test").json()[0]["item_id"]
+            url = f"/api/queue/run-test/{quote(first, safe='')}/actions"
+            r = c.post(url, json={"action": "true_positive", "note": ""}, headers=H)
             fed = (s.data_dir / "feedback" / "analyst_decisions.csv")
             check("Analyst marks an item true positive (fed back for retraining)",
-                  _ok(at) and any("Fed back for retraining" in m.value for m in at.success) and fed.exists())
-            at.text_area(key="q_note").input("needs a second look by the MLRO").run()
-            at.button(key="qb_escalate").click().run()
+                  r.status_code == 200 and "Fed back for retraining" in r.json()["message"] and fed.exists())
+            second = c.get("/api/queue/run-test").json()[0]["item_id"]
+            url = f"/api/queue/run-test/{quote(second, safe='')}/actions"
+            r = c.post(url, json={"action": "escalate", "note": "needs a second look by the MLRO"}, headers=H)
             after = sv.queue(eng, s, sv.User(USERS[role], role), "run-test")
             check("Analyst escalates an item with a note",
-                  _ok(at) and any("Escalated recorded" in m.value for m in at.success)
-                  and len(after) == before - 1 and any(r["status"] == "Escalated" for r in after))
+                  r.status_code == 200 and "Escalated recorded" in r.json()["message"]
+                  and len(after) == before - 1 and any(x["status"] == "Escalated" for x in after))
         elif role == "officer":
-            at.text_area(key="p_note").input("checked against the FATF statement").run()
-            at.button(key="pb_approve").click().run()
+            r1 = c.post("/api/proposals/WP-0001/decision", json={"approve": True,
+                        "note": "checked against the FATF statement"}, headers=H)
             from ..config import Profile
             approved = Profile.load(s.profile_path).version == 2
-            at.text_area(key="p_note").input("waiting for the national list").run()
-            at.button(key="pb_reject").click().run()
-            props = {p["id"]: p for p in sv.proposals(s, sv.User(USERS[role], role), include_decided=True)}
+            r2 = c.post("/api/proposals/WP-0002/decision", json={"approve": False,
+                        "note": "waiting for the national list"}, headers=H)
+            props = {p["id"]: p for p in c.get("/api/proposals?decided=true").json()}
             check("Officer approves a proposal (new profile version) and rejects one with a reason",
-                  _ok(at) and approved and props["WP-0001"]["status"] == "approved"
+                  r1.status_code == r2.status_code == 200 and approved and props["WP-0001"]["status"] == "approved"
                   and props["WP-0002"]["status"] == "rejected"
                   and props["WP-0001"]["decision"]["by"] == USERS[role])
         elif role == "auditor":
-            scored = bool(at.dataframe) and len(at.dataframe[0].value) == 12
-            intact = any("Audit chain intact" in m.value for m in at.success)
-            at.button(key="a_export").click().run()
-            packs = sorted(s.export_dir.glob("evidence-run-test-*.zip"))
+            scores = c.get("/api/runs/run-test/policies")
+            scored = scores.status_code == 200 and len(scores.json()) == 12
+            intact = c.get("/api/audit").json().get("intact") is True
+            r = c.post("/api/runs/run-test/evidence", headers=H)
             ok_pack = False
-            if packs:
-                with zipfile.ZipFile(packs[-1]) as z:
+            if r.status_code == 200:
+                with zipfile.ZipFile(io.BytesIO(r.content)) as z:
                     man = json.loads(z.read("MANIFEST.json"))
                     ok_pack = man["audit_chain"]["intact"] and "run/results.json" in man["sha256"]
             check("Auditor sees scores for all 12 policies, a verified audit trail, and exports evidence",
-                  _ok(at) and scored and intact and ok_pack)
+                  scored and intact and ok_pack)
         else:
-            at.selectbox(key="m_kind").select("network").run()
-            at.button(key="m_retrain").click().run()
-            models = sv.model_status(s, sv.User(USERS[role], role))
+            r = c.post("/api/models/network/retrain", headers=H)
+            models = c.get("/api/models").json()
             check("Data scientist retrains a model: a validated candidate, not approved",
-                  _ok(at) and [m["name"] for m in models] == ["network-v1"] and not models[0]["approved"]
-                  and models[0]["validation"] in ("passed", "failed"), str(at.exception) if at.exception else "")
+                  r.status_code == 200 and [m["name"] for m in models] == ["network-v1"] and not models[0]["approved"]
+                  and models[0]["validation"] in ("passed", "failed"), "" if r.status_code == 200 else r.text)
             check("Data scientist sees analyst feedback volume",
-                  sv.feedback_volume(s, sv.User(USERS[role], role))["total"] >= 1)
+                  c.get("/api/models/feedback").json()["total"] >= 1)
 
     # 3. no role can do another's actions
     item = sv.queue(eng, s, sv.User("x", "analyst"), "run-test", only_above_cutoff=False, include_decided=True)[0]["item_id"]

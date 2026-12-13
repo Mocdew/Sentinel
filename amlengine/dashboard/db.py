@@ -151,3 +151,11 @@ def counts(engine) -> dict:
     with engine.connect() as cx:
         return {t.name: cx.execute(select(func.count()).select_from(t)).scalar_one()
                 for t in (runs, checks, findings, flags, queue, actions)}
+
+
+# Web sign-ins (amlengine/api). Only a hash of the cookie's token is kept, so a copy of the
+# database cannot be used to take over a session.
+sessions = Table("sessions", meta,
+                 Column("token_sha256", String(64), primary_key=True),
+                 Column("user", String(80)), Column("role", String(32)),
+                 Column("created", String(32)), Column("last_seen", String(32)))

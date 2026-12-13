@@ -1,14 +1,11 @@
 """Step 5.4: the data scientist's screen: model state, validation, feedback, drift, retraining."""
-from pathlib import Path
 
 import pytest
-from streamlit.testing.v1 import AppTest
 
 from amlengine.config import ROOT
 from amlengine.dashboard import connectors, db, services as sv
 from tests.dashboard_env import build_world
 
-APP = str(Path(sv.__file__).with_name("app.py"))
 DS = sv.User("Dee Scientist", "data_scientist")
 
 
@@ -55,15 +52,3 @@ def test_other_roles_cannot_see_or_retrain_models(world):
             sv.model_status(s, sv.User("x", role))
         with pytest.raises(sv.AccessDenied):
             sv.retrain(eng, s, sv.User("x", role), "network")
-
-
-def test_the_screen_lists_models_and_feedback(world):
-    s, _ = world
-    at = AppTest.from_file(APP, default_timeout=120)
-    at.session_state["settings"] = s
-    at.session_state["test_user"] = DS
-    at.run()
-    assert not at.exception, at.exception
-    assert at.header[0].value == "Models"
-    assert at.dataframe[0].value["Model"].tolist() == ["network-v1"]
-    assert any("decision(s) recorded" in m.value for m in at.markdown)

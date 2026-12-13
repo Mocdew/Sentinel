@@ -1,0 +1,348 @@
+/*
+ * Pulse Design System — portable tokens, base layer, and utilities.
+ * Framework-agnostic: plain CSS custom properties + @layer. No build step
+ * required. For a Tailwind v4 project, also import ./tailwind.css to expose
+ * these tokens as utilities (bg-surface, text-muted, etc.).
+ *
+ * Philosophy
+ * ----------
+ * Dark-first. Warm neutrals (ink + paper), a SINGLE accent — "Pulse", a
+ * chartreuse — used only for fills and signals, never long text. A teal
+ * ("Aurora") only ever appears blended into Pulse glows. Each theme is
+ * art-directed separately rather than inverted.
+ *
+ * Theming
+ * -------
+ * Tokens are scoped to [data-theme] (not only :root), so any section can be a
+ * dark "island" on a light page (or vice versa) just by setting data-theme on
+ * its wrapper. Default (no attribute) is LIGHT; opt into dark with
+ * data-theme="dark" on <html> or any container.
+ */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg: #f7f7f2;
+  --bg-sunken: #efefe8;
+  --surface: #ffffff;
+  --surface-2: #fbfbf8;
+  --elevated: #ffffff;
+  --overlay: rgb(8 9 11 / 0.36);
+
+  /* Hairlines */
+  --border: #e3e3da;
+  --border-strong: #cfcec4;
+  --input-border: #8d8c82;
+
+  /* Text, primary → disabled */
+  --text: #0b0c0e;
+  --text-2: #3d4046;
+  --muted: #585b62;      /* 4.7:1 on --surface */
+  --faint: #63666d;
+
+  /* Accent — Pulse. Fills/signals only. Use --pulse-text for accent TEXT. */
+  --pulse: #c6f432;
+  --pulse-strong: #b4e61a;
+  --pulse-ink: #0b0c05;   /* text on a Pulse fill */
+  --pulse-text: #4b6900;  /* Pulse-colored text that meets contrast */
+  --pulse-soft: #eef9cc;
+  --aurora: #14a58b;
+  --glow: rgb(150 205 20 / 0.35);
+
+  /* Atmosphere: three soft lights + the "pulse line" accent used in gradients */
+  --glow-1: rgb(170 225 20 / 0.22);
+  --glow-2: rgb(20 190 160 / 0.14);
+  --glow-3: rgb(95 115 255 / 0.10);
+  --pulse-line: #5f9c00;
+  --living-from: #4d8c00;
+  --living-to: #0b9a84;
+  --grain-opacity: 0.035;
+
+  /* Status — always paired with an icon + label, never color alone */
+  --positive: #0b7a5a;
+  --positive-soft: #e3f3ec;
+  --negative: #b93a26;
+  --negative-soft: #f9e6e1;
+  --warning: #955400;
+  --warning-soft: #fbefd9;
+  --info: #2a5cbf;
+  --info-soft: #e5edfb;
+
+  --focus: #2a5cbf;
+  --disabled: #b9b8ae;
+
+  /* Elevation */
+  --shadow-sm: 0 1px 2px rgb(8 9 11 / 0.05);
+  --shadow-md: 0 1px 2px rgb(8 9 11 / 0.04), 0 8px 20px -8px rgb(8 9 11 / 0.12);
+  --shadow-lg: 0 2px 4px rgb(8 9 11 / 0.04), 0 30px 60px -20px rgb(8 9 11 / 0.22);
+  --highlight: inset 0 1px 0 rgb(255 255 255 / 0.7);
+
+  --grid-line: rgb(8 9 11 / 0.06);
+
+  /* Chart series — validated: lightness band, chroma floor, CVD separation,
+     normal-vision separation, and 3:1 contrast on --surface. */
+  --series-1: #6f8f12;
+  --series-2: #2f6db5;
+  --series-3: #c0612b;
+}
+
+:root[data-theme="dark"],
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #07080a;
+  --bg-sunken: #040506;
+  --surface: #101216;
+  --surface-2: #14171b;
+  --elevated: #1a1d22;
+  --overlay: rgb(0 0 0 / 0.6);
+
+  --border: #2a2e36;
+  --border-strong: #3f444e;
+  --input-border: #5c616b;
+
+  --text: #f4f3ee;
+  --text-2: #c2c5cb;
+  --muted: #9a9ea6;      /* 5.6:1 on --surface */
+  --faint: #7d818a;
+
+  --pulse: #c6f432;
+  --pulse-strong: #d9ff63;
+  --pulse-ink: #0a0c05;
+  --pulse-text: #cdf54d;
+  --pulse-soft: rgb(198 244 50 / 0.1);
+  --aurora: #3fe0c0;
+  --glow: rgb(198 244 50 / 0.4);
+  --glow-1: rgb(198 244 50 / 0.13);
+  --glow-2: rgb(63 224 192 / 0.10);
+  --glow-3: rgb(110 125 255 / 0.10);
+  --pulse-line: #c6f432;
+  --living-from: #c6f432;
+  --living-to: #3fe0c0;
+  --grain-opacity: 0.06;
+
+  --positive: #5cd3a9;
+  --positive-soft: rgb(92 211 169 / 0.12);
+  --negative: #ff8f7a;
+  --negative-soft: rgb(255 143 122 / 0.12);
+  --warning: #f2b552;
+  --warning-soft: rgb(242 181 82 / 0.12);
+  --info: #8db6ff;
+  --info-soft: rgb(141 182 255 / 0.12);
+
+  --focus: #8db6ff;
+  --disabled: #3d4047;
+
+  --shadow-sm: 0 1px 0 rgb(255 255 255 / 0.03) inset;
+  --shadow-md: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 10px 30px -10px rgb(0 0 0 / 0.7);
+  --shadow-lg: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 40px 80px -30px rgb(0 0 0 / 0.85);
+  --highlight: inset 0 1px 0 rgb(255 255 255 / 0.06);
+
+  --grid-line: rgb(244 243 238 / 0.045);
+
+  --series-1: #9cc436;
+  --series-2: #5a8fd8;
+  --series-3: #d27447;
+}
+
+/* Theme-independent tokens: type scale, radii, easing. */
+:root {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", monospace;
+  --font-serif: var(--font-instrument-serif), ui-serif, Georgia, serif;
+
+  /* Type scale: fixed steps; display sizes are fluid (clamp). */
+  --text-micro: 0.75rem;      --text-micro-lh: 1rem;
+  --text-small: 0.8125rem;    --text-small-lh: 1.25rem;
+  --text-body: 0.9375rem;     --text-body-lh: 1.5rem;
+  --text-lead: 1.125rem;      --text-lead-lh: 1.75rem;
+  --text-h3: 1.125rem;        --text-h3-lh: 1.5rem;
+  --text-h2: 1.5rem;          --text-h2-lh: 2rem;
+  --text-h1: 2rem;            --text-h1-lh: 2.375rem;
+  --text-metric: 1.75rem;     --text-metric-lh: 2rem;
+  --text-display-3: clamp(1.75rem, 1.1rem + 2vw, 2.75rem);
+  --text-display-2: clamp(2.25rem, 1.15rem + 3.6vw, 4.5rem);
+  --text-display-1: clamp(3rem, 0.9rem + 7.6vw, 8.75rem);
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* A themed island paints its own text color. */
+[data-theme] { color: var(--text); }
+
+/* ---------------------------------------------------------------- base ---- */
+@layer base {
+  * { border-color: var(--border); }
+
+  html { -webkit-text-size-adjust: 100%; text-rendering: optimizeLegibility; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: 1.5rem;
+    font-feature-settings: "ss01", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection { background: var(--pulse); color: var(--pulse-ink); }
+
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  h1, h2, h3, h4 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  a { color: inherit; text-decoration: none; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  input, textarea, select { font: inherit; }
+  [hidden] { display: none !important; }
+}
+
+/* ----------------------------------------------------------- utilities ---- */
+@layer components {
+  /* Display type: tight grotesk; italic emphasis is set in the serif. */
+  .font-display {
+    font-weight: 500;
+    letter-spacing: -0.045em;
+    font-feature-settings: "ss01", "ss02";
+  }
+  .font-display em,
+  .font-display i,
+  .serif-em {
+    font-family: var(--font-serif);
+    font-style: italic;
+    font-weight: 400;
+    letter-spacing: -0.015em;
+  }
+
+  /* Pulse-to-aurora gradient text — a word or two at most. */
+  .text-living {
+    background: linear-gradient(100deg, var(--living-from) 10%, var(--living-to) 95%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Frosted chrome for floating header / chips. */
+  .glass {
+    background: color-mix(in oklab, var(--bg) 72%, transparent);
+    -webkit-backdrop-filter: saturate(1.4) blur(18px);
+    backdrop-filter: saturate(1.4) blur(18px);
+    box-shadow: var(--highlight), var(--shadow-md);
+  }
+
+  /* Film grain over large dark areas — texture with no image asset.
+     Requires position: relative on the host element. */
+  .grain::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: var(--grain-opacity);
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+
+  /* Card that catches a soft light following the pointer.
+     Set --mx / --my (in %) from a pointermove handler. */
+  .spotlight { position: relative; isolation: isolate; }
+  .spotlight::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 300ms var(--ease-out);
+    background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), var(--pulse-soft), transparent 45%);
+  }
+  .spotlight:hover::before { opacity: 1; }
+
+  /* Fade the edges of horizontal marquees / scroll containers. */
+  .mask-x {
+    -webkit-mask-image: linear-gradient(to right, transparent, black 10%, black 90%, transparent);
+    mask-image: linear-gradient(to right, transparent, black 10%, black 90%, transparent);
+  }
+  .mask-b {
+    -webkit-mask-image: linear-gradient(to bottom, black 60%, transparent);
+    mask-image: linear-gradient(to bottom, black 60%, transparent);
+  }
+
+  /* Tabular figures for columns of money / metrics. */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum", "ss01";
+  }
+
+  /* Mono uppercase eyebrow label. */
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    line-height: 1rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  /* Loading shimmer. */
+  .skeleton {
+    background: linear-gradient(90deg, var(--bg-sunken) 25%, var(--border) 37%, var(--bg-sunken) 63%);
+    background-size: 400% 100%;
+    animation: shimmer 1.6s linear infinite;
+    border-radius: var(--radius-sm);
+  }
+
+  /* Hairline background grid. */
+  .hairline-grid {
+    background-image:
+      linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+}
+
+/* ---------------------------------------------------------- keyframes ---- */
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes rise  { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes fade  { from { opacity: 0; } to { opacity: 1; } }
+@keyframes breathe { 0%,100% { opacity: 0.55; transform: scale(1); } 50% { opacity: 1; transform: scale(1.06); } }
+@keyframes orbit { to { transform: rotate(360deg); } }
+
+/* CSS scroll reveals: content paints immediately and never waits on JS.
+   Scroll-linked where supported; shown outright otherwise and under reduced motion. */
+@keyframes reveal-rise { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: reveal-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 4% entry 55%;
+    }
+  }
+}
+
+/* Respect reduced motion globally. */
+@media (prefers-reduced-motion: reduce) {
+  .motion-safe-only { display: none !important; }
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

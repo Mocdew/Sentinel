@@ -1,6 +1,7 @@
 import {
   BrainCircuitIcon,
   ChevronsUpDownIcon,
+  FlaskConicalIcon,
   GitPullRequestArrowIcon,
   type LucideIcon,
   ListChecksIcon,
@@ -9,15 +10,12 @@ import {
   MoonIcon,
   ScaleIcon,
   SunIcon,
-  UserRoundCogIcon,
 } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import type { SessionUser } from "@/components/sign-in";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Menu,
-  MenuGroup,
-  MenuGroupLabel,
   MenuItem,
   MenuPopup,
   MenuRadioGroup,
@@ -48,7 +46,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Seal } from "@/components/seal";
 import { initials } from "@/lib/format";
-import { type Role, snapshot } from "@/lib/snapshot";
+import { useMeta } from "@/lib/meta";
 
 export type ScreenId = "queue" | "proposals" | "compliance" | "models";
 export type Theme = "light" | "dark" | "system";
@@ -60,19 +58,17 @@ export const SCREENS: { id: ScreenId; title: string; permission: string; icon: L
   { icon: BrainCircuitIcon, id: "models", permission: "models.view", title: "Models" },
 ];
 
-export function screensFor(role: Role) {
-  const can = snapshot.roles[role].can;
+/** The screens a user may open, from the permissions the server gave their role. */
+export function screensFor(can: string[]) {
   return SCREENS.filter((s) => can.includes(s.permission));
 }
 
 export type Counts = Partial<Record<ScreenId, number>>;
 
-export const INITIAL_COUNTS: Counts = {
-  proposals: snapshot.proposals.filter((p) => p.status === "pending").length,
-  queue: snapshot.queue.filter((q) => q.status === "Open").length,
-};
+/** Badges before a screen has loaded: none. Each count arrives when its screen loads its data. */
+export const INITIAL_COUNTS: Counts = {};
 
-/** On phones the sidebar is a sheet: close it once a role is picked. */
+/** On phones the sidebar is a sheet: close it when someone else signs in. */
 function CloseSheetOn({ value }: { value: string }) {
   const { setOpenMobile } = useSidebar();
   useEffect(() => setOpenMobile(false), [value, setOpenMobile]);
@@ -113,7 +109,7 @@ export function AppShell({
   user,
   screen,
   onScreen,
-  onRole,
+  can,
   onSignOut,
   theme,
   onTheme,
@@ -124,7 +120,7 @@ export function AppShell({
   user: SessionUser;
   screen: ScreenId;
   onScreen: (s: ScreenId) => void;
-  onRole: (r: Role) => void;
+  can: string[];
   onSignOut: () => void;
   theme: Theme;
   onTheme: (t: Theme) => void;
@@ -132,21 +128,22 @@ export function AppShell({
   actions?: ReactNode;
   children: ReactNode;
 }) {
-  const screens = screensFor(user.role);
+  const screens = screensFor(can);
+  const { demo } = useMeta();
   const current = SCREENS.find((s) => s.id === screen);
 
   return (
     <SidebarProvider>
-      <CloseSheetOn value={user.role} />
+      <CloseSheetOn value={user.name} />
       <Sidebar collapsible="icon">
         <SidebarHeader>
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton size="lg" tooltip="Sentinel">
-                <Seal className="-ms-1 size-9" seed="sentinel" size={36} value={0.55} />
+                <Seal className="-ms-1" seed="sentinel" size={34} value={0.55} />
                 <div className="grid flex-1 text-left leading-tight">
-                  <span className="truncate font-display text-base">Sentinel</span>
-                  <span className="truncate text-muted-foreground text-xs">AML compliance</span>
+                  <span className="truncate font-medium text-body tracking-[-0.02em]">Sentinel</span>
+                  <span className="eyebrow truncate">AML compliance</span>
                 </div>
               </SidebarMenuButton>
             </SidebarMenuItem>
@@ -166,34 +163,18 @@ export function AppShell({
             <SidebarMenuItem>
               <Menu>
                 <MenuTrigger render={<SidebarMenuButton size="lg" />}>
-                  <Avatar className="size-8 rounded-lg">
-                    <AvatarFallback className="rounded-lg text-xs">{initials(user.name)}</AvatarFallback>
+                  <Avatar className="size-8 rounded-full">
+                    <AvatarFallback className="rounded-full bg-pulse font-medium text-micro text-pulse-ink">
+                      {initials(user.name)}
+                    </AvatarFallback>
                   </Avatar>
                   <div className="grid flex-1 text-left leading-tight">
                     <span className="truncate font-medium">{user.name}</span>
-                    <span className="truncate text-muted-foreground text-xs">{snapshot.roles[user.role].title}</span>
+                    <span className="truncate text-muted-foreground text-xs">{user.title}</span>
                   </div>
                   <ChevronsUpDownIcon aria-hidden="true" className="ms-auto" />
                 </MenuTrigger>
                 <MenuPopup align="start" side="top">
-                  <MenuSub>
-                    <MenuSubTrigger>
-                      <UserRoundCogIcon aria-hidden="true" />
-                      Switch role
-                    </MenuSubTrigger>
-                    <MenuSubPopup>
-                      <MenuGroup>
-                        <MenuGroupLabel>Prototype only</MenuGroupLabel>
-                        <MenuRadioGroup onValueChange={(v) => onRole(v as Role)} value={user.role}>
-                          {(Object.keys(snapshot.roles) as Role[]).map((r) => (
-                            <MenuRadioItem closeOnClick key={r} value={r}>
-                              {snapshot.roles[r].title}
-                            </MenuRadioItem>
-                          ))}
-                        </MenuRadioGroup>
-                      </MenuGroup>
-                    </MenuSubPopup>
-                  </MenuSub>
                   <MenuSub>
                     <MenuSubTrigger>
                       {theme === "dark" ? <MoonIcon aria-hidden="true" /> : <SunIcon aria-hidden="true" />}
@@ -202,16 +183,22 @@ export function AppShell({
                     <MenuSubPopup>
                       <MenuRadioGroup onValueChange={(v) => onTheme(v as Theme)} value={theme}>
                         <MenuRadioItem closeOnClick value="light">
-                          <SunIcon aria-hidden="true" />
-                          Light
+                          <span className="col-start-2 flex items-center gap-2">
+                            <SunIcon aria-hidden="true" />
+                            Light
+                          </span>
                         </MenuRadioItem>
                         <MenuRadioItem closeOnClick value="dark">
-                          <MoonIcon aria-hidden="true" />
-                          Dark
+                          <span className="col-start-2 flex items-center gap-2">
+                            <MoonIcon aria-hidden="true" />
+                            Dark
+                          </span>
                         </MenuRadioItem>
                         <MenuRadioItem closeOnClick value="system">
-                          <MonitorIcon aria-hidden="true" />
-                          System
+                          <span className="col-start-2 flex items-center gap-2">
+                            <MonitorIcon aria-hidden="true" />
+                            System
+                          </span>
                         </MenuRadioItem>
                       </MenuRadioGroup>
                     </MenuSubPopup>
@@ -229,13 +216,21 @@ export function AppShell({
         <SidebarRail />
       </Sidebar>
       <SidebarInset className="min-w-0">
-        <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-3 border-b bg-background px-4">
+        <header className="glass sticky top-0 z-10 flex h-14 shrink-0 items-center gap-3 border-b px-4 shadow-none!">
           <SidebarTrigger className="-ms-1" />
           <Separator className="h-4" orientation="vertical" />
-          <h1 className="text-lg">{current?.title}</h1>
+          <h1 className="text-h3">{current?.title}</h1>
           <div className="ms-auto flex items-center gap-3">
             {actions}
-            <span className="hidden text-muted-foreground text-xs md:inline">Prototype on the 29 Nov snapshot</span>
+            {demo && (
+              <span
+                className="eyebrow inline-flex items-center gap-2 rounded-full border border-warning/40 bg-warning-soft px-3 py-1 text-warning"
+                title="A separate copy with invented watcher proposals. Nothing here touches the real records."
+              >
+                <FlaskConicalIcon aria-hidden="true" className="size-3.5" />
+                Demo copy
+              </span>
+            )}
           </div>
         </header>
         <div className="min-w-0 flex-1">{children}</div>

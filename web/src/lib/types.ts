@@ -1,6 +1,4 @@
-// Typed access to the static snapshot exported by scripts/export_snapshot.py.
-// The shapes mirror amlengine/dashboard/services.py, so a later API can replace this file.
-import raw from "@/data/snapshot.json";
+// The shapes the API returns. They mirror amlengine/dashboard/services.py; keep the two in step.
 
 export type Role = "analyst" | "officer" | "auditor" | "data_scientist";
 
@@ -16,6 +14,8 @@ export interface QueueItem {
   reasons: string[] | null;
   status: string;
   decided_by: string | null;
+  /** Masked for roles that don't see personal data; null for roles that don't see customers. */
+  customer_name?: string | null;
 }
 
 export interface Finding {
@@ -68,7 +68,8 @@ export interface Detail {
 
 export interface Proposal {
   id: string;
-  status: "pending" | "approved" | "rejected";
+  /** withdrawn and superseded are set by the watcher itself, never by a person. */
+  status: "pending" | "approved" | "rejected" | "withdrawn" | "superseded";
   created_at: string;
   summary: string;
   source: { id: string; title: string; url: string; fetched_at: string; snapshot_sha256: string; fatf: string[] };
@@ -77,7 +78,7 @@ export interface Proposal {
   old_value: unknown;
   new_value: unknown;
   affected_policies: string[];
-  decision: { by: string; on: string; note: string } | null;
+  decision: { by: string | null; on: string | null; note: string | null } | null;
   fixture?: boolean;
 }
 
@@ -131,6 +132,15 @@ export interface TrendPoint {
   data_current: boolean;
 }
 
+export interface AuditTrail {
+  intact: boolean;
+  entries: number;
+  explanation: string;
+  rows: AuditRow[];
+  /** Every event name in the log; null when the request was already filtered to one event. */
+  events: string[] | null;
+}
+
 export interface AuditRow {
   ts: string;
   event: string;
@@ -150,22 +160,19 @@ export interface Model {
   measures: Record<string, number>;
 }
 
-export interface Snapshot {
-  queue_runs: Run[];
-  queue_run_id: string | null;
-  queue: QueueItem[];
-  details: Record<string, Detail>;
-  proposals: Proposal[];
-  runs: Run[];
-  audit_run_id: string | null;
-  by_policy: Record<string, PolicyScore[]>;
-  by_fatf: Record<string, FatfScore[]>;
-  policy_titles: Record<string, string>;
-  trend: TrendPoint[];
-  audit: { intact: boolean; entries: number; explanation: string; rows: AuditRow[]; events: string[] | null };
-  models: Model[];
-  feedback: { total: number; by_decision: Record<string, number>; by_day: Record<string, number>; latest: string | null };
-  roles: Record<Role, { title: string; can: string[]; sees_personal_data: boolean }>;
+export interface Feedback {
+  total: number;
+  by_decision: Record<string, number>;
+  by_analyst: Record<string, number>;
+  by_day: Record<string, number>;
+  latest: string | null;
 }
 
-export const snapshot = raw as unknown as Snapshot;
+/** What a drift check or a retrain returns: a verdict and the plain-text report behind it. */
+export interface ModelReport {
+  text: string;
+  status?: string;
+  name?: string;
+  validation?: string;
+  card?: string;
+}

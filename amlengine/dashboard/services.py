@@ -53,6 +53,32 @@ def log_action(engine, s: Settings, user: User, action: str, item_id: str = "", 
     return row
 
 
+# ================================================================== everyone
+def policy_titles(s: Settings) -> dict[str, str]:
+    import yaml
+    return {d["id"]: d["title"] for d in (yaml.safe_load(f.read_text()) for f in sorted(s.policies_dir.rglob("*.yaml")))}
+
+
+def public_facts(s: Settings) -> dict:
+    """What the sign-in page may show before anyone signs in: nothing about customers, alerts or models."""
+    from ..config import read_yaml
+    from .access import load_users
+    profile = read_yaml(s.profile_path) if s.profile_path.exists() else {}
+    return {"policies": len(policy_titles(s)), "profile_version": profile.get("version"),
+            "users_set_up": bool(load_users(s.users_file)), "demo": bool(s.extra.get("demo"))}
+
+
+def meta(s: Settings, user: User) -> dict:
+    """Who is signed in, what they may do, and the names the screens show."""
+    if user is None or user.role not in s.roles:
+        raise AccessDenied("nobody signed in may not view the dashboard")
+    role = s.roles[user.role]
+    return {"user": {"name": user.name, "role": user.role, "title": role["title"]},
+            "can": list(role.get("can", [])), "sees_personal_data": bool(role.get("sees_personal_data")),
+            "roles": {k: v["title"] for k, v in s.roles.items()}, "policy_titles": policy_titles(s),
+            "session_minutes": s.extra.get("session_minutes", 30), "demo": bool(s.extra.get("demo"))}
+
+
 # ================================================================== analyst
 QUEUE_DECISIONS = {"true_positive": "True positive", "false_positive": "False positive", "escalate": "Escalated"}
 ITEM_ACTIONS = set(QUEUE_DECISIONS) | {"note"}
@@ -76,7 +102,9 @@ def item_status(engine) -> dict[str, dict]:
 
 
 def queue(engine, s: Settings, user: User, run_id: str, *, only_above_cutoff: bool = True,
-          include_decided: bool = False) -> list[dict]:
+          include_decided: bool = False, connector=None) -> list[dict]:
+    """Ranked items with their latest decision. With a connector, roles that may view customers also get
+    `customer_name` (masked for roles that don't see personal data); otherwise it is None."""
     require(s, user, "queue.view")
     status = item_status(engine)
     q = select(db.queue).where(db.queue.c.run_id == run_id).order_by(db.queue.c.rank)
@@ -90,6 +118,14 @@ def queue(engine, s: Settings, user: User, run_id: str, *, only_above_cutoff: bo
         r["decided_by"] = st["actor"] if st else None
     if not include_decided:
         rows = [r for r in rows if r["status"] in ("Open", "Escalated")]
+    names = connector is not None and can(s, user, "customer.view")
+    if names:
+        from .access import mask_name, sees_personal_data
+        full = sees_personal_data(s, user)
+    for r in rows:
+        c = connector.customer(r["customer_id"]) if names else None
+        name = (c or {}).get("full_name") or None
+        r["customer_name"] = (name if full else mask_name(name)) if name else None
     return rows
 
 
@@ -123,8 +159,11 @@ def item_detail(engine, s: Settings, user: User, connector, run_id: str, item_id
             detail.update(customer=connector.customer(cid), accounts=connector.accounts(cid),
                           transactions=connector.transactions(cid, limit=50), alerts=scenario_alerts(connector, item))
     detail["customer_visible"] = require_customer
-    from .access import mask_record, sees_personal_data
+    from .access import Redactor, mask_record, sees_personal_data
     if not sees_personal_data(s, user):
+        # Analysts' notes are free text and may name the customer: mask names there as in the audit trail.
+        red = Redactor(connector)
+        detail["history"] = [{**h, "note": red(h["note"]) if h.get("note") else h.get("note")} for h in history]
         detail["customer"] = mask_record(detail["customer"]) if detail["customer"] else None
         detail["accounts"] = [mask_record(a) for a in detail["accounts"]]
         detail["transactions"] = [mask_record(t) for t in detail["transactions"]]

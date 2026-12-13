@@ -40,7 +40,7 @@ You don't need to read this whole file. Start where you are:
 | --- | --- | --- |
 | 👀 **Curious / new to AML** | [The 30-second version](#the-30-second-version), [Glossary](#glossary) | [Follow one transaction](#follow-one-suspicious-transaction) |
 | 💻 **A developer** | [Get it running](#get-it-running-in-3-steps), [Where things live](#where-things-live) | [I want to...](#i-want-to) |
-| 🧑‍⚖️ **A compliance analyst or officer** | [The dashboard](#the-dashboard-phase-5), [The watcher](#the-regulatory-watcher-phase-4) | [Signing off a policy](#signing-off-a-policy) |
+| 🧑‍⚖️ **A compliance analyst or officer** | [The dashboard](#the-dashboard-phases-5-and-6), [The watcher](#the-regulatory-watcher-phase-4) | [Signing off a policy](#signing-off-a-policy) |
 | 📊 **A data scientist** | [The ML layer](#the-ml-layer-phase-3), [Gate 3 results](#scoreboard) | [Approving a model](#approving-a-model) |
 | 🔐 **An auditor or reviewer** | [Scoreboard](#scoreboard), [What's not real yet](#whats-not-real-yet) | `amlengine audit-verify` |
 
@@ -168,10 +168,21 @@ Run with `amlengine watch gate`.
 <details>
 <summary><b>Gate 5 — each role can do its job on the dashboard, and only its job</b></summary>
 
-Run with `amlengine dashboard gate`.
+Run with `amlengine dashboard gate`. Since step 6.7 it drives the roles through the web API instead of the retired Streamlit screens; the checks are the same.
 
 - [x] **21 of 21 checks passed.** Sign-in is required and a wrong password gets nothing. Each of the four roles sees only its own screen and completes its tasks through the real sign-in (analyst decides and escalates, officer approves and rejects, auditor reads scores and exports evidence, data scientist retrains). 12 cross-role attempts are refused. Every action and sign-in is in the audit log and the chain is intact. No score or finding lacks reasons (3,248 items across every real run). Gates 2, 3 and 4 still pass.
 - [ ] Replace the demo sign-in with the bank's single sign-on, plus the remaining items in `docs/bank_readiness.md`
+
+</details>
+
+<details>
+<summary><b>Gate 6 — the web screens do each role's job through the same rules</b></summary>
+
+Run with `amlengine api gate`.
+
+- [x] **12 of 12 checks passed.** Every API route is in the gate's permission table; each refuses no session (401) and every role outside its permissions (403). Personal data is masked through the API in the queue, the case file (including notes) and the audit trail. Each of 7 writes adds exactly one action row and one audit entry; sign-in, sign-out and each session ending add one entry. Writes without the `X-Sentinel` header and expired sessions are refused; the lockout holds. The same decision through the service layer and through the API leaves the same rows. The screens build and the API serves them with its security headers. Gate 5 still passes.
+- [x] Browser smoke test, by hand: each role signs in, does its main action and still sees it after a reload
+- [x] Streamlit retired (step 6.7): the web screens are the only screens; the rules, database and audit log are the same
 
 </details>
 
@@ -197,10 +208,10 @@ uv venv -p 3.12 .venv && uv pip install -p .venv/bin/python -e ".[dev]"
 
 **3. Open the result** in `reports/<run>/report.md`.
 
-Want the full stack (ML, watcher, dashboard)? Install the extras once:
+Want the full stack (ML, watcher, dashboard and its web screens)? Install the extras once:
 
 ```bash
-uv pip install -p .venv/bin/python -e ".[dev,ml,watcher,dashboard]"
+uv pip install -p .venv/bin/python -e ".[dev,ml,watcher,dashboard,api]"
 ```
 
 > 🍎 On macOS, lightgbm may need `brew install libomp`.
@@ -253,7 +264,7 @@ Every command below starts with `.venv/bin/amlengine`.
 | Reject a proposal | `watch reject WP-0002 --by "A. Officer" --note "not adopted locally"` |
 | Run Gate 4 (in a temporary folder; touches nothing real) | `watch gate` |
 
-### ...use the dashboard *(needs the `dashboard` extra)*
+### ...manage the dashboard's data and sign-ins *(needs the `dashboard` extra)*
 
 | I want to... | Run |
 | --- | --- |
@@ -261,10 +272,20 @@ Every command below starts with `.venv/bin/amlengine`.
 | Add a user (asks for a 12+ character password) | `dashboard users add "A. Analyst" analyst` |
 | List users | `dashboard users list` |
 | Remove a user | `dashboard users remove "A. Analyst"` |
-| Start it at http://localhost:8501 (this computer only) | `dashboard serve` |
 | Run Gate 5 (in a temporary folder) | `dashboard gate` |
 
 Roles: `analyst`, `officer`, `auditor`, `data_scientist`.
+
+### ...use the web screens *(needs the `api` and `dashboard` extras, and Node for the build)*
+
+| I want to... | Run |
+| --- | --- |
+| Build the screens (once, and after each change in `web/`) | `cd web && npm install && npm run build` |
+| Start screens and API at http://127.0.0.1:8000 (this computer only) | `api serve` |
+| Try it on a separate copy with invented proposals | `api serve --demo` *(copy kept in `dashboard/demo`)* |
+| Run Gate 6 (in a temporary folder; builds the screens) | `api gate` |
+
+Sign in with an account from `dashboard users add`, or with a demo account: `api serve` creates one per role from `demo_accounts` in `config/dashboard.yaml` (analyst / analyst-demo-2026, officer / officer-demo-2026, auditor / auditor-demo-2026, datascientist / datasci-demo-2026) and lists them on the sign-in page. Delete that block before real use. The old Streamlit screens (`dashboard serve`) are retired.
 
 ---
 
@@ -283,14 +304,16 @@ Sentinel/
 ├── amlengine/                ⚙️  The Python package: checker, generator, rule engine, reports, audit log
 │   ├── ml/                      Anomaly, network, name matching, ranking, governance
 │   ├── watcher/                 Fetching, reading, change detection, proposals, approval
-│   └── dashboard/               Database, evidence connectors, role checks, sign-in, Streamlit screens
+│   ├── dashboard/               Database, evidence connectors, role checks, sign-in, the rules every screen uses
+│   └── api/                     The web API: sessions, routes over the dashboard services, demo mode, Gate 6
+├── web/                      🖥️  The web screens (React + Vite); `npm run build` makes web/dist, which `api serve` serves
 ├── docs/
 │   ├── policy_format.md         How a policy file works (for reviewers)
 │   ├── policy_catalogue.md      Generated review pack with sign-off lines
 │   ├── bank_readiness.md        What a real bank deployment needs beyond the demo
 │   └── models/                  One card per model version + validation/ reports
 ├── data/                     🧪 The seed-42 dataset with its labels (labels/); rebuild with `amlengine generate --as-of 2026-11-28`
-├── tests/                    ✅ 227 tests, including independent label-vs-data checks
+├── tests/                    ✅ 292 tests, including independent label-vs-data checks
 │
 │   ── not kept in version control ──
 ├── data/feedback/               Analyst decisions recorded with `amlengine feedback`
@@ -373,9 +396,9 @@ flowchart LR
 
    Rejecting keeps the reason. Every check, alert, proposal and decision is in the audit log.
 
-### The dashboard (phase 5)
+### The dashboard (phases 5 and 6)
 
-One screen per role. The analyst's ranked queue is the main one.
+One screen per role, in the web screens (`web/`, served by `amlengine api serve`). The analyst's ranked queue is the main one.
 
 | Role | Sees | Does |
 | --- | --- | --- |
